@@ -1,0 +1,132 @@
+<mujoco model="humanoid3d">
+  <!-- Generisano iz humanoid.xml skriptom deepmimic/character.py; ne menjati ručno. -->
+  <compiler angle="radian" />
+  <option timestep="0.001666666667" integrator="implicitfast" />
+  <statistic center="0 0 0.9" extent="2" />
+  <visual>
+    <headlight ambient=".4 .4 .4" diffuse=".6 .6 .6" specular="0 0 0" />
+  </visual>
+  <asset>
+    <texture name="grid" type="2d" builtin="checker" rgb1=".2 .3 .4" rgb2=".3 .4 .5" width="300" height="300" />
+    <material name="grid" texture="grid" texrepeat="8 8" reflectance=".1" />
+  </asset>
+  <default>
+    <motor ctrlrange="-1 1" ctrllimited="true" />
+    <default class="body">
+      <geom condim="1" friction="1.0 0.05 0.05" solimp=".9 .99 .003" solref=".015 1" />
+      <joint limited="true" solimplimit="0 .99 .01" />
+    </default>
+  </default>
+  <worldbody>
+    <light pos="0 0 4" dir="0 0 -1" directional="true" />
+    <geom name="floor" type="plane" size="0 0 .1" condim="3" friction="1 .005 .0001" material="grid" />
+    <body name="pelvis" pos="0 0 0" childclass="body">
+      <freejoint name="root" />
+      <geom name="pelvis" type="sphere" pos="0 0 0.07" size=".09" density="2226" />
+      <geom name="upper_waist" type="sphere" pos="0 0 0.205" size="0.07" density="2226" />
+      <body name="torso" pos="0 0 0.236151">
+        <joint name="abdomen" type="ball" limited="false" damping="100" armature="0.02" />
+        <geom name="torso" type="sphere" pos="0 0 0.12" size="0.11" density="1623" />
+        <geom name="right_clavicle" type="capsule" fromto="-0.0060125 -0.0457775 0.2287955 -0.016835 -0.128177 0.2376182" size=".045" density="1623" />
+        <geom name="left_clavicle" type="capsule" fromto="-0.0060125 0.0457775 0.2287955 -0.016835 0.128177 0.2376182" size=".045" density="1623" />
+        <body name="head" pos="0 0 0.223894">
+          <joint name="neck" type="ball" limited="false" damping="10" armature="0.01" />
+          <geom name="head" type="sphere" pos="0 0 0.175" size="0.095" density="1081" />
+        </body>
+        <body name="right_upper_arm" pos="-0.02405 -0.18311 0.24350">
+          <joint name="right_shoulder" type="ball" limited="false" damping="40" armature="0.02" />
+          <geom name="right_upper_arm" type="capsule" fromto="0 -0.03 0 0 -0.23 0" size=".045" density="982" />
+          <body name="right_lower_arm" pos="0 -0.274788 0">
+            <joint name="right_elbow" type="hinge" axis="0 0 1" range="0 2.7925" damping="30" armature=".01" />
+            <geom name="right_lower_arm" type="capsule" fromto="0 -0.035 0 0 -0.1875 0" size="0.04" density="1056" />
+            <body name="right_hand" pos="0 -0.258947 0">
+              <geom name="right_hand" type="sphere" size=".04" density="1865" />
+            </body>
+          </body>
+        </body>
+        <body name="left_upper_arm" pos="-0.02405 0.18311 0.24350">
+          <joint name="left_shoulder" type="ball" limited="false" damping="40" armature="0.02" />
+          <geom name="left_upper_arm" type="capsule" fromto="0 0.03 0 0 0.23 0" size="0.045" density="982" />
+          <body name="left_lower_arm" pos="0 0.274788 0">
+            <joint name="left_elbow" type="hinge" axis="0 0 1" range="-2.7925 0" damping="30" armature=".01" />
+            <geom name="left_lower_arm" type="capsule" fromto="0 0.035 0 0 0.1875 0" size="0.04" density="1056" />
+            <body name="left_hand" pos="0 0.258947 0">
+              <geom name="left_hand" type="sphere" size=".04" density="1865" />
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="right_thigh" pos="0 -0.084887 0">
+        <joint name="right_hip" type="ball" limited="false" damping="50" armature="0.02" />
+        <geom name="right_thigh" type="capsule" fromto="0 0 -0.04 0 0 -0.36" size="0.055" density="1269" />
+        <body name="right_shin" pos="0 0 -0.421546">
+          <joint name="right_knee" type="hinge" axis="0 1 0" range="0 2.7925" damping="50" armature=".02" />
+          <geom name="right_shin" type="capsule" fromto="0 0 -0.03 0 0 -0.355" size=".05" density="1014" />
+          <body name="right_foot" pos="0 0 -0.409870">
+            <joint name="right_ankle" type="ball" limited="false" damping="40" armature="0.01" />
+            <geom name="right_foot" type="box" pos="0.045 0 -0.0225" size="0.0885 0.045 0.0275" density="1141" />
+          </body>
+        </body>
+      </body>
+      <body name="left_thigh" pos="0 0.084887 0">
+        <joint name="left_hip" type="ball" limited="false" damping="50" armature="0.02" />
+        <geom name="left_thigh" type="capsule" fromto="0 0 -0.04 0 0 -0.36" size=".055" density="1269" />
+        <body name="left_shin" pos="0 0 -0.421546">
+          <joint name="left_knee" type="hinge" axis="0 1 0" range="0 2.7925" damping="50" armature=".02" />
+          <geom name="left_shin" type="capsule" fromto="0 0 -0.03 0 0 -0.355" size=".05" density="1014" />
+          <body name="left_foot" pos="0 0 -0.409870">
+            <joint name="left_ankle" type="ball" limited="false" damping="40" armature="0.01" />
+            <geom name="left_foot" type="box" pos="0.045 0 -0.0225" size="0.0885 0.045 0.0275" density="1141" />
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="abdomen_x" joint="abdomen" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
+    <motor name="abdomen_y" joint="abdomen" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
+    <motor name="abdomen_z" joint="abdomen" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
+    <motor name="neck_x" joint="neck" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-50 50" />
+    <motor name="neck_y" joint="neck" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-50 50" />
+    <motor name="neck_z" joint="neck" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-50 50" />
+    <motor name="right_shoulder_x" joint="right_shoulder" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-100 100" />
+    <motor name="right_shoulder_y" joint="right_shoulder" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-100 100" />
+    <motor name="right_shoulder_z" joint="right_shoulder" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-100 100" />
+    <motor name="right_elbow" joint="right_elbow" gear="1" ctrllimited="false" forcelimited="true" forcerange="-70 70" />
+    <motor name="left_shoulder_x" joint="left_shoulder" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-100 100" />
+    <motor name="left_shoulder_y" joint="left_shoulder" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-100 100" />
+    <motor name="left_shoulder_z" joint="left_shoulder" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-100 100" />
+    <motor name="left_elbow" joint="left_elbow" gear="1" ctrllimited="false" forcelimited="true" forcerange="-70 70" />
+    <motor name="right_hip_x" joint="right_hip" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
+    <motor name="right_hip_y" joint="right_hip" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
+    <motor name="right_hip_z" joint="right_hip" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
+    <motor name="right_knee" joint="right_knee" gear="1" ctrllimited="false" forcelimited="true" forcerange="-150 150" />
+    <motor name="right_ankle_x" joint="right_ankle" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-90 90" />
+    <motor name="right_ankle_y" joint="right_ankle" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-90 90" />
+    <motor name="right_ankle_z" joint="right_ankle" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-90 90" />
+    <motor name="left_hip_x" joint="left_hip" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
+    <motor name="left_hip_y" joint="left_hip" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
+    <motor name="left_hip_z" joint="left_hip" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
+    <motor name="left_knee" joint="left_knee" gear="1" ctrllimited="false" forcelimited="true" forcerange="-150 150" />
+    <motor name="left_ankle_x" joint="left_ankle" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-90 90" />
+    <motor name="left_ankle_y" joint="left_ankle" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-90 90" />
+    <motor name="left_ankle_z" joint="left_ankle" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-90 90" />
+  </actuator>
+  <custom>
+    <numeric name="kp/abdomen" data="1000" />
+    <numeric name="kp/neck" data="100" />
+    <numeric name="kp/right_shoulder" data="400" />
+    <numeric name="kp/right_elbow" data="300" />
+    <numeric name="kp/left_shoulder" data="400" />
+    <numeric name="kp/left_elbow" data="300" />
+    <numeric name="kp/right_hip" data="500" />
+    <numeric name="kp/right_knee" data="500" />
+    <numeric name="kp/right_ankle" data="400" />
+    <numeric name="kp/left_hip" data="500" />
+    <numeric name="kp/left_knee" data="500" />
+    <numeric name="kp/left_ankle" data="400" />
+  </custom>
+  <keyframe>
+    <key name="stand" qpos="0 0 0.881416 1 0 0 0 1 0 0 0 1 0 0 0 0.707105 0.707108 0 0 0 0.707105 -0.707108 0 0 0 1 0 0 0 0 1 0 0 0 1 0 0 0 0 1 0 0 0" />
+  </keyframe>
+</mujoco>

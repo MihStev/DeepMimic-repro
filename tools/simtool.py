@@ -16,11 +16,21 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from deepmimic.mjutil import geom_extent_z as body_geom_extent_z
+
 JOINT_TYPES = {0: "free", 1: "ball", 2: "slide", 3: "hinge"}
 
 
 def load_model(path):
     return mujoco.MjModel.from_xml_path(str(path))
+
+
+def new_data(model):
+    """Početno stanje je keyframe 0 ako postoji (npr. 'stand' u humanoid3d.xml), inače qpos0."""
+    data = mujoco.MjData(model)
+    if model.nkey:
+        mujoco.mj_resetDataKeyframe(model, data, 0)
+    return data
 
 
 def load_traj(path, model):
@@ -59,19 +69,6 @@ def root_free_joint(model):
         if model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE:
             return j
     return None
-
-
-def body_geom_extent_z(model, data):
-    """Raspon z koordinata tela (sve geometrije van world tela), iz lokalnih AABB-ova zarotiranih u svet."""
-    geoms = np.flatnonzero(model.geom_bodyid > 0)
-    if geoms.size == 0:
-        return 0.0, 0.0
-    center_local = model.geom_aabb[geoms, :3]
-    half_local = model.geom_aabb[geoms, 3:]
-    rot_z = data.geom_xmat[geoms].reshape(-1, 3, 3)[:, 2, :]
-    center_z = data.geom_xpos[geoms, 2] + np.einsum("ij,ij->i", rot_z, center_local)
-    half_z = np.einsum("ij,ij->i", np.abs(rot_z), half_local)
-    return float((center_z - half_z).min()), float((center_z + half_z).max())
 
 
 def model_summary(model, data):
@@ -147,7 +144,7 @@ def print_summary(s):
 
 def cmd_info(args):
     model = load_model(args.model)
-    data = mujoco.MjData(model)
+    data = new_data(model)
     if args.traj:
         qpos, _, _ = load_traj(args.traj, model)
         data.qpos[:] = qpos[args.frame]
@@ -175,7 +172,7 @@ def make_camera(model, args):
 
 
 def render_states(model, qpos_seq, args):
-    data = mujoco.MjData(model)
+    data = new_data(model)
     cam = make_camera(model, args)
     frames = []
     with mujoco.Renderer(model, args.height, args.width) as renderer:
@@ -193,6 +190,7 @@ def save_grid(frames, labels, out, cols):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    cols = min(cols, len(frames))
     rows = int(np.ceil(len(frames) / cols))
     h, w = frames[0].shape[:2]
     fig, axes = plt.subplots(rows, cols, figsize=(cols * w / 100, rows * (h / 100 + 0.3)), squeeze=False)
@@ -211,7 +209,7 @@ def cmd_render(args):
     if args.traj:
         qpos, _, fps = load_traj(args.traj, model)
     else:
-        data = mujoco.MjData(model)
+        data = new_data(model)
         qpos, fps = data.qpos[None].copy(), 30.0
     ref = None
     if args.ref:
@@ -274,7 +272,7 @@ def contact_pairs(model, data):
 
 def cmd_scene(args):
     model = load_model(args.model)
-    data = mujoco.MjData(model)
+    data = new_data(model)
     if args.traj:
         qpos, qvel, _ = load_traj(args.traj, model)
         data.qpos[:] = qpos[args.frame]
@@ -331,7 +329,22 @@ def cmd_view(args):
     import mujoco.viewer
 
     model = load_model(args.model)
-    data = mujoco.MjData(model)
+    data = new_data(model)
+    if args.pd:
+        from deepmimic.character import stand_dof
+        from deepmimic.pd import PDController
+
+        pd = PDController(model)
+        pd.set_target(stand_dof(pd.joints))
+        with mujoco.viewer.launch_passive(model, data) as viewer:
+            while viewer.is_running():
+                start = time.time()
+                for _ in range(10):
+                    pd.apply(data)
+                    mujoco.mj_step(model, data)
+                viewer.sync()
+                time.sleep(max(0.0, 10 * model.opt.timestep - (time.time() - start)))
+        return
     if not args.traj:
         mujoco.viewer.launch(model, data)
         return
@@ -397,6 +410,7 @@ def main():
     p.add_argument("--model", required=True)
     p.add_argument("--traj")
     p.add_argument("--speed", type=float, default=1.0)
+    p.add_argument("--pd", action="store_true", help="fizika uz PD koji drži 'stand' (samo humanoid3d.xml)")
     p.set_defaults(func=cmd_view)
 
     args = parser.parse_args()

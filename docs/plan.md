@@ -22,13 +22,50 @@ Rokovi: poster 3. 12. 2026, izveštaj 18. 12. 2026.
 | PPO | γ 0.95, λ 0.95, clip 0.2, batch 4096, minibatch 256, fiksna σ = 0.05, actor 1024-512, init izlaza ×0.01, normalizacija prednosti sa clip-om ±4, actor lr 2e-6 / critic 5e-4 (SGD sa momentom) | `data/agents/ct_agent_humanoid_ppo.txt` |
 | Istraživanje | udeo stohastičkih akcija 1.0 → 0.2 tokom 64M uzoraka | isto |
 
+## Postojeće implementacije (istraženo 25. 11.)
+
+| Repo | Šta ima | Upotrebljivost za nas |
+|---|---|---|
+| [xbpeng/MimicKit](https://github.com/xbpeng/MimicKit) (Apache 2.0, Peng, aktivno održavan) | `data/assets/humanoid/humanoid.xml`: **DeepMimic humanoid u MJCF-u**, Z-up, 13 tela, 28 hinge zglobova (sferni = trojka `_x/_y/_z`), kp/kd i ograničenja momenta kao u originalu (`stiffness`/`damping`/`actuatorfrcrange`). DeepMimic okruženje + PPO; engine-i Isaac Gym, Isaac Lab i **Newton** (GPU fizika nad MuJoCo-om). Mocap klipovi (`.pkl`) se preuzimaju posebno, sa linka u README-u | **Model: da.** Mocap: da, posle preuzimanja. Kod: referenca za poređenje i debug |
+| [nv-tlabs/ASE](https://github.com/nv-tlabs/ASE) | `amp_humanoid.xml`, prethodnik istog modela (+ senzori, pod) | Zastareo; MimicKit je novija verzija |
+| [mingfeisun/DeepMimic_mujoco](https://github.com/mingfeisun/DeepMimic_mujoco) | Nedovršen MJCF: većina zglobova zakomentarisana, grudi su `ball`, nema ruku i glave | Ne |
+| MuJoCo Playground, LocoMuJoCo | Drugi humanoidi (dm_control, robotski) | Ne, nije DeepMimic skelet |
+
+**Važni detalji MimicKit modela:**
+- Ruke su u **T-pozi** u nultom položaju (duž ±y), a u originalnom DeepMimic skeletu vise nadole. Zato se originalni `.txt` klipovi ne mogu direktno pustiti na ovaj model (ramena traže retargeting). MimicKit-ovi `.pkl` klipovi su već prilagođeni.
+- Format `.pkl` kadra: `[root_pos(3), root_rot kao exp-map(3), 28 dof-ova]`. Za sferne zglobove 3 dof-a su **exp-map (rotacioni vektor)**, ne tri Ojlerova ugla.
+- Newton engine pri učitavanju **pretvara svaku hinge trojku u `ball` zglob** (`convert_3d_hinge_to_ball_joints=True`). Fizika je dakle sa sfernim zglobovima, kao u radu.
+- `<joint stiffness=...>` je u MuJoCo-u pasivna opruga ka nultoj pozi, ne PD ka cilju. Za naš MuJoCo zato pretvaramo kp/kd u aktuatore.
+- MimicKit-ov DeepMimic config odstupa od rada: drugačije težine nagrade (+ članovi za koren), ET po udaljenosti poze (1 m), simulacija na 240 Hz, epizoda 10 s.
+
+## MimicKit podaci (`third_party/MimicKit_Data`, analizirano 25. 11.)
+
+- Arhiva `MimicKit_Data.zip` (402 MB, 558 MB raspakovano). Licenca Apache 2.0, osim
+  `motions/humanoid/sie` (CC BY-NC 4.0, Sony; ne koristimo).
+- `assets/humanoid/humanoid.xml`: identičan onom u MimicKit git repou (razlika je samo u kraju reda).
+- `motions/humanoid/*.pkl`: 23 klipa, kadar = `[root_pos(3), root_rot exp-map(3), 28 dof]` = 34.
+  Sferni zglobovi su exp-map u redosledu zglobova iz XML-a; koleno i lakat su po jedan ugao.
+  - `humanoid_backflip.pkl`: **wrap, 16 fps, 29 kadrova, 1.75 s**; koren ide 1.08 m unazad po
+    ciklusu; visina korena 0.62–1.18 m; rotacija korena do 2.4 rad usred salta.
+  - `humanoid_walk.pkl`: wrap, 120 fps, 125 kadrova, 1.03 s. `humanoid_run.pkl`: 30 fps, 0.80 s.
+  - `humanoid_double_kong.pkl` sadrži torch tenzore umesto numpy-a (ne treba nam).
+  - Podfolderi `long/` (11), `parc/` (181), `sie/` (51): duži i specijalni klipovi.
+- `models/*.pt`: istrenirane MimicKit politike; za DeepMimic humanoid postoji samo **spinkick**
+  (`deepmimic_humanoid_spinkick_model.pt`), backflip ne postoji. Ne radi bez MimicKit koda.
+- `logs/deepmimic_humanoid_spinkick_log.txt`: referentna kriva učenja. Epizoda (10 s = 300 koraka)
+  se popunjava oko **65M uzoraka**, plato oko 200M (4096 GPU okruženja, oko 2 h). To je okvir
+  za očekivanja i za poster.
+- `.pkl` i `.pt` su pickle formati (mogu da izvrše kod pri učitavanju). Zato `.pkl` čitamo
+  restriktivnim unpickler-om (dozvoljeni samo numpy tipovi), a `.pt` sa `weights_only=True`.
+
 ## Odluke o dizajnu (za diskusiju)
 
 | # | Pitanje | Predlog | Alternativa | Zašto |
 |---|---|---|---|---|
-| D1 | Sferni zglob u MuJoCo-u | **3 hinge zgloba + `position` aktuatori**, integrator `implicitfast` | `ball` zglob + sopstveni PD u Python-u | Implicitno prigušenje je stabilno na 600 Hz (pandan stable PD-u). Rizik: Euler singularitet kod ramena; tada prelazimo na alternativu. |
-| D2 | Akcija | 28 ciljnih uglova, `a = q_ref_offset + skala · izlaz` (bez reference u akciji, kao u radu) | axis-angle (36D) kao u radu | Prirodno za hinge zglobove; odstupanje se upisuje u izveštaj |
-| D3 | Konverzija Y-up → Z-up | rotacija +90° oko x: `p → (x, −z, y)`, `q(w,x,y,z) → (w, x, −z, y)` | | Jedno mesto konverzije (`motion.py`, `convert_character.py`) |
+| D0 | Izvor modela i mocap-a | ✅ **DONETO (25. 11.):** MimicKit `humanoid.xml` + MimicKit `.pkl` klipovi (`third_party/MimicKit_Data`) | sopstvena konverzija `humanoid3d.txt` i `.txt` klipova | Isti skelet, već proveren u Pengovom kodu; P1 i P2 se svode na adaptaciju umesto konverzije |
+| D1 | Sferni zglob u MuJoCo-u | ✅ **DONETO (25. 11.): (a) `ball` zglob**: kd kao implicitno prigušenje zgloba, kp·log(q⁻¹q*) kao moment preko 3 motora sa ograničenjem momenta | (b) hinge trojka + `position` aktuatori | Kao rad i MimicKit/Newton; exp-map iz `.pkl`-a se direktno pretvara u kvaternion; nema gimbal lock-a. Cena: PD se računa u Python-u u svakom substep-u. |
+| D2 | Akcija | 28 brojeva: exp-map cilj po sfernom zglobu (3) + ugao po kolenu/laktu (1), kao MimicKit | axis-angle (36D) kao u radu | Ista informacija, bez redundantne 4. komponente; odstupanje se upisuje u izveštaj |
+| D3 | Konverzija Y-up → Z-up | uz D0 nije potrebna (MimicKit podaci su već Z-up); ako se koriste originalni `.txt`: `p → (x, −z, y)`, `q(w,x,y,z) → (w, x, −z, y)` + retargeting ramena | | |
 | D4 | Backflip ciklus | ciklično kao u originalu (`wrap`): epizoda 20 s, koren se pomera za razliku između početka i kraja klipa | jedan ciklus po epizodi | Original trenira ponavljane salte |
 | D5 | Optimizator | Adam (actor 1e-4, critic 3e-4) | SGD kao u originalu | Adam je robusniji uz malo podešavanja; vremena za podešavanje nemamo |
 | D6 | Paralelizam | `gymnasium.vector.AsyncVectorEnv`, 14–16 procesa | MJX na GPU-u | Prvo izmeriti propusnost; MJX samo ako je < 2k koraka/s |
