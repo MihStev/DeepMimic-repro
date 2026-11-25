@@ -63,6 +63,34 @@ Rokovi: poster 3. 12. 2026, izveštaj 18. 12. 2026.
 - `.pkl` i `.pt` su pickle formati (mogu da izvrše kod pri učitavanju). Zato `.pkl` čitamo
   restriktivnim unpickler-om (dozvoljeni samo numpy tipovi), a `.pt` sa `weights_only=True`.
 
+## Nagrada, stanje i ET: rad vs. originalni kod (provereno 25. 11.)
+
+Izvor: `third_party/DeepMimic/DeepMimicCore` (`scenes/SceneImitate.cpp::CalcRewardImitate`,
+`anim/KinTree.cpp`, `sim/CtController.cpp::BuildStatePose/BuildStateVel`, `sim/SimCharacter.cpp`)
+i MimicKit `mimickit/envs/deepmimic_env.py` + `data/envs/deepmimic_humanoid_env.yaml`.
+
+| | Rad (jedn. 5–9) | Originalni C++ (DeepMimic) | MimicKit (novi kod autora) |
+|---|---|---|---|
+| Članovi i težine | pose .65, vel .1, ee .15, com .1 | pose .5, vel .05, ee .15, **root .2**, com .1 | pose .5, vel .1, root_pose .15, root_vel .1, key_pos .15 |
+| Skale | 2, 0.1, 40, 10 | 2, 0.1, **10**, root 5, com 10 | 0.25, 0.01, 5, 1, 10 |
+| Sabiranje po zglobovima | Σ_j (sve težine 1) | Σ_j w_j uz **w normalizovane na zbir 1** (DiffWeight: root 1, chest .5, hip .5, neck/knee/shoulder .3, ankle/elbow .2, wrist 0) | težine po zglobu, bez normalizacije, bez korena |
+| Koren u r_p / r_v | nejasno | rotacija korena (w=1/4.8) u r_p, ugaona brzina korena u r_v | odvojen root član |
+| r_e | svetske pozicije | horizontalno relativno u odnosu na koren u **heading okviru**, visina apsolutna; ee = zglobovi zglavaka šaka i skočni zglobovi | relativno u odnosu na koren, heading okvir; + glava |
+| r_c | pozicija centra mase | **brzina** centra mase: 0.1·‖Δv_c‖² | nema |
+| root član | nema | ‖Δp‖² + 0.1θ² + 0.01‖Δv‖² + 0.001‖Δω‖² | sličan, dva člana |
+
+Posledica: u radu skala 2 deluje na **zbir** grešaka 13 zglobova, a u kodu na **ponderisani prosek**
+(zbir težina 1). Bukvalno prepisan rad je oko 13 puta stroži po pozi. Rezultati iz rada potiču iz koda.
+
+**ET:** u originalu je pad samo kontakt tla sa telima koja imaju `EnableFallContact`: **root (karlica),
+chest (torzo), neck (glava)** (`humanoid3d.txt`). To je i formulacija rada („torso or head“). Kontakt
+šaka, laktova ili kolena nije pad. MimicKit je stroži: pad je kontakt bilo kog tela osim stopala.
+
+**Stanje (original):** visina korena iznad tla (1), pa za svako od 15 tela: pozicija (3) relativno u
+odnosu na koren u heading okviru i rotacija u heading okviru kao **normal + tangent (6)**, a ne kao
+kvaternion. Zatim linearna (3) i ugaona (3) brzina svakog tela u heading okviru, pa faza (1).
+Heading je yaw x-ose korena; pri saltu je singularan (x-osa prolazi kroz vertikalu), i original živi sa tim.
+
 ## Odluke o dizajnu (za diskusiju)
 
 | # | Pitanje | Predlog | Alternativa | Zašto |
@@ -74,6 +102,8 @@ Rokovi: poster 3. 12. 2026, izveštaj 18. 12. 2026.
 | D4 | Backflip ciklus | ciklično kao u originalu (`wrap`): epizoda 20 s, koren se pomera za razliku između početka i kraja klipa | jedan ciklus po epizodi | Original trenira ponavljane salte |
 | D5 | Optimizator | Adam (actor 1e-4, critic 3e-4) | SGD kao u originalu | Adam je robusniji uz malo podešavanja; vremena za podešavanje nemamo |
 | D6 | Paralelizam | `gymnasium.vector.AsyncVectorEnv`, 14–16 procesa | MJX na GPU-u | Prvo izmeriti propusnost; MJX samo ako je < 2k koraka/s |
+| D8 | Varijanta nagrade | `reward.preset` u config-u, oba preseta postoje (`PAPER`, `ORIGINAL`); **predlog: glavni run sa `original`** (kod koji je dao rezultate iz rada), a `paper` kao ablacija ako ostane vremena | samo rad | Bukvalni rad je oko 13× stroži po pozi i bez root člana; rizik da backflip ne krene |
+| D9 | Tela za ET | **predlog: karlica, torzo, glava** (original i rad) | sve osim stopala (MimicKit) | Verno radu; strože pravilo se može probati ako lik nauči da „puzi“ |
 | D7 | Redosled veština | **walk prvo** (kratko treniranje kao test celog lanca), pa backflip | odmah backflip | Ako walk ne uči, greška je u lancu, a ne u težini zadatka. Isti kod, samo drugi config. |
 
 ## Radni paketi (redom, svaki ima test koji mora da prođe)

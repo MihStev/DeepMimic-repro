@@ -64,6 +64,24 @@ def quat_slerp(a, b, t):
     return quat_mul(a, quat_from_expmap(delta * t))
 
 
+def heading_angle(q):
+    """Yaw of the rotated x axis in the ground (xy) plane. Undefined when that axis is vertical
+    (e.g. mid backflip); the original has the same singularity."""
+    x_axis = quat_rotate(q, np.broadcast_to([1.0, 0.0, 0.0], np.shape(q)[:-1] + (3,)))
+    return np.arctan2(x_axis[..., 1], x_axis[..., 0])
+
+
+def quat_from_yaw(yaw):
+    half = 0.5 * np.asarray(yaw, dtype=np.float64)
+    zero = np.zeros_like(half)
+    return np.stack([np.cos(half), zero, zero, np.sin(half)], axis=-1)
+
+
+def heading_quat(q):
+    """Rotation about world z by the heading of q; quat_conj of it maps world vectors into the heading frame."""
+    return quat_from_yaw(heading_angle(q))
+
+
 def quat_make_continuous(q):
     """Flip signs along axis 0 so consecutive quaternions lie in the same hemisphere."""
     q = np.array(q, dtype=np.float64)

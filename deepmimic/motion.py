@@ -67,11 +67,34 @@ class RefState:
 
 
 @dataclass
-class RefKinematics:
+class Kinematics:
+    """World-frame quantities of one state (simulated or reference). ee_pos rows follow END_EFFECTORS;
+    end effectors are body frame origins, i.e. wrist and ankle joint positions as in the original."""
     ee_pos: np.ndarray
     com: np.ndarray
+    com_vel: np.ndarray
     body_pos: np.ndarray
     body_quat: np.ndarray
+
+
+class KinematicsProbe:
+    """Computes Kinematics for any MjData of `model`. Recomputes FK in place: after mj_step the stored
+    xpos/xquat belong to the state before the last integration."""
+
+    def __init__(self, model):
+        self.model = model
+        self.ee_ids = body_ids(model, END_EFFECTORS)
+        self.root_id = body_ids(model, [ROOT_BODY])[0]
+
+    def __call__(self, data):
+        m = self.model
+        mujoco.mj_kinematics(m, data)
+        mujoco.mj_comPos(m, data)
+        mujoco.mj_comVel(m, data)
+        mujoco.mj_subtreeVel(m, data)
+        return Kinematics(ee_pos=data.xpos[self.ee_ids].copy(), com=data.subtree_com[self.root_id].copy(),
+                          com_vel=data.subtree_linvel[self.root_id].copy(),
+                          body_pos=data.xpos.copy(), body_quat=data.xquat.copy())
 
 
 class MotionClip:
@@ -105,8 +128,7 @@ class MotionClip:
         self._ball = [(j.qposadr, j.dofadr) for j in self.joints if j.kind == "ball"]
         self._hinge = [(j.qposadr, j.dofadr) for j in self.joints if j.kind == "hinge"]
         self._data = mujoco.MjData(model)
-        self._ee_ids = body_ids(model, END_EFFECTORS)
-        self._root_id = body_ids(model, [ROOT_BODY])[0]
+        self._probe = KinematicsProbe(model)
 
     def _interval_velocities(self):
         """Velocity of interval [i, i+1]: the exact time derivative of the interpolated reference
@@ -138,13 +160,11 @@ class MotionClip:
         qvel = self.interval_qvel[i0].copy()
         return RefState(qpos=qpos, qvel=qvel, phase=local / self.duration, cycle=cycle)
 
-    def kinematics(self, qpos):
+    def kinematics(self, qpos, qvel=None):
         d = self._data
         d.qpos[:] = qpos
-        mujoco.mj_kinematics(self.model, d)
-        mujoco.mj_comPos(self.model, d)
-        return RefKinematics(ee_pos=d.xpos[self._ee_ids].copy(), com=d.subtree_com[self._root_id].copy(),
-                             body_pos=d.xpos.copy(), body_quat=d.xquat.copy())
+        d.qvel[:] = 0.0 if qvel is None else qvel
+        return self._probe(d)
 
     def trajectory(self, seconds, fps):
         times = np.arange(0.0, seconds + 1e-9, 1.0 / fps)

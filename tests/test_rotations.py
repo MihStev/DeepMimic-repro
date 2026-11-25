@@ -2,8 +2,8 @@
 import mujoco
 import numpy as np
 
-from deepmimic.rotations import (quat_angle, quat_conj, quat_from_expmap, quat_mul, quat_rotate, quat_slerp,
-                                 quat_to_expmap)
+from deepmimic.rotations import (heading_angle, heading_quat, quat_angle, quat_conj, quat_from_expmap,
+                                 quat_from_yaw, quat_mul, quat_rotate, quat_slerp, quat_to_expmap)
 
 rng = np.random.default_rng(0)
 N = 1000
@@ -59,6 +59,17 @@ def test_slerp():
     d2 = quat_angle(quat_mul(quat_conj(mid), b))
     assert np.allclose(d1, d2, atol=1e-9)
     assert np.allclose(np.linalg.norm(mid, axis=-1), 1.0, atol=1e-12)
+
+
+def test_heading():
+    yaw = rng.uniform(-np.pi, np.pi, N)
+    zero = np.zeros(N)
+    pitch = quat_from_expmap(np.stack([zero, rng.uniform(-1.4, 1.4, N), zero], -1))
+    roll = quat_from_expmap(np.stack([rng.uniform(-np.pi, np.pi, N), zero, zero], -1))
+    q = quat_mul(quat_from_yaw(yaw), quat_mul(pitch, roll))
+    assert np.allclose(np.cos(heading_angle(q) - yaw), 1.0, atol=1e-9)
+    local = quat_mul(quat_conj(heading_quat(q)), q)
+    assert np.allclose(np.cos(heading_angle(local)), 1.0, atol=1e-9)
 
 
 if __name__ == "__main__":

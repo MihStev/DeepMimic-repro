@@ -80,7 +80,7 @@ Known data quirks (handled or documented):
 ```bash
 ./run.sh python -m deepmimic.character            # (re)build assets/humanoid3d.xml
 ./run.sh python scripts/check_character.py        # P1 check
-./run.sh python tests/test_rotations.py           # rotation tests
+./run.sh python tests/test_rotations.py           # rotation and heading tests
 ./run.sh python tools/simtool.py view --model assets/humanoid3d.xml --pd   # PD holds 'stand'; Ctrl + right-drag pushes a body
 ```
 
@@ -95,6 +95,20 @@ Known data quirks (handled or documented):
 ./run.sh python scripts/check_motion.py backflip walk run
 ./run.sh python tools/simtool.py view --model assets/humanoid3d.xml --traj debug/backflip_ref.npz
 ./run.sh python tools/simtool.py render --model assets/humanoid3d.xml --traj debug/backflip_ref.npz --video --out debug/backflip.mp4
+```
+
+### P3: imitation reward (in progress, written by us)
+
+| File | Purpose |
+|---|---|
+| `deepmimic/reward.py` | `ImitationReward(model, config)`: pose, velocity, end effector, CoM and root terms. Presets `PAPER` (Eq. 5-9 of the paper) and `ORIGINAL` (`SceneImitate.cpp` of the original code); comparison in `docs/plan.md` |
+| `deepmimic/motion.py` | `KinematicsProbe(model)(data)` → `Kinematics` (end effectors, CoM, CoM velocity) for simulated states |
+| `tests/test_reward.py` | acceptance tests: identity gives 1, single-joint errors, world vs. heading frame, speed |
+| `tests/test_kinematics.py` | CoM velocity against finite differences, end effector layout |
+
+```bash
+./run.sh python tests/test_reward.py       # OK / TODO / FAIL per test
+./run.sh python tests/test_kinematics.py
 ```
 
 ## Tools
@@ -121,7 +135,7 @@ Models with a keyframe start from keyframe 0.
 | MimicKit data downloaded and analyzed; decisions D0 and D1 (a) | ✅ |
 | P1 humanoid model (`ball` joints + PD) | ✅ stands under PD; ~1050 policy steps/s per process |
 | P2 reference motion | ✅ backflip/walk/run sampled, cycles continuous, qpos/qvel consistent |
-| P3 reward and observation | ⏳ next |
+| P3 reward and observation | ⏳ reward skeleton + tests ready; implementation in progress |
 | P4 environment | — |
 | P5 PPO | — |
 | P6 training (walk → backflip) | — |
