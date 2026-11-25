@@ -1,0 +1,19 @@
+name: deepmimic
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - --extra-index-url https://download.pytorch.org/whl/cu128
+      - torch==2.11.0
+      - mujoco==4.0.0
+      - gymnasium[mujoco]==1.4.0
+      - numpy==2.4.6
+      - scipy==1.17.1
+      - matplotlib==3.11.2
+      - tensorboard==2.21.0
+      - imageio==2.38.1
+      - imageio-ffmpeg
+      - pyyaml
+      - tqdm

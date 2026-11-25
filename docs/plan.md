@@ -1,0 +1,88 @@
+# Plan implementacije — DeepMimic backflip u MuJoCo-u
+
+**Cilj:** humanoid iz originalnog rada u MuJoCo-u uči `humanoid3d_backflip` imitacijom, uz
+RSI i ET, sa PPO-om u PyTorch-u. Ako ostane vremena, dodaje se ablacija bez RSI (rad
+pokazuje da tada nema punog salta, samo mali skok unazad).
+
+Rokovi: poster 3. 12. 2026, izveštaj 18. 12. 2026.
+
+## Činjenice iz originalnog repoa (`third_party/DeepMimic`)
+
+| Šta | Vrednost | Izvor |
+|---|---|---|
+| Skelet | 15 zglobova: root, chest, neck, 2× hip/knee/ankle/shoulder/elbow/wrist(fixed); 8 sfernih + 4 revolute | `data/characters/humanoid3d.txt` |
+| Koordinate | Y-up; x napred, z bočno (desni kuk z = +0.0849) | isto |
+| Tela | sfere (root, chest, neck), kapsule (udovi), kutije (stopala); masa 45 kg | isto |
+| PD (kp/kd) | chest 1000/100, neck 100/10, hip 500/50, knee 500/50, ankle 400/40, shoulder 400/40, elbow 300/30 | `data/controllers/humanoid3d_phase_rot_ctrl.txt` |
+| Ograničenja momenta | chest 200, neck 50, hip 200, knee 150, ankle 90, shoulder 100, elbow 60 Nm | `humanoid3d.txt` |
+| Frekvencije | politika 30 Hz, simulacija 600 Hz (10 × 2 substep-a) | `args/train_humanoid3d_backflip_args.txt` |
+| ET | kontakt sa tlom bilo kog tela **osim stopala** (tela 0–4, 6–10, 12–14) | isto, `fall_contact_bodies` |
+| Mocap format | red = `[dt, root_pos(3), root_quat(4), chest(4), neck(4), r_hip(4), r_knee(1), r_ankle(4), r_shoulder(4), r_elbow(1), l_hip(4), l_knee(1), l_ankle(4), l_shoulder(4), l_elbow(1)]` = 44 broja; kvaternioni su (w,x,y,z) u lokalnom okviru roditelja | `data/motions/*.txt` |
+| Backflip klip | 29 kadrova × 0.0625 s ≈ 1.75 s, `"Loop": "wrap"` | `humanoid3d_backflip.txt` |
+| PPO | γ 0.95, λ 0.95, clip 0.2, batch 4096, minibatch 256, fiksna σ = 0.05, actor 1024-512, init izlaza ×0.01, normalizacija prednosti sa clip-om ±4, actor lr 2e-6 / critic 5e-4 (SGD sa momentom) | `data/agents/ct_agent_humanoid_ppo.txt` |
+| Istraživanje | udeo stohastičkih akcija 1.0 → 0.2 tokom 64M uzoraka | isto |
+
+## Odluke o dizajnu (za diskusiju)
+
+| # | Pitanje | Predlog | Alternativa | Zašto |
+|---|---|---|---|---|
+| D1 | Sferni zglob u MuJoCo-u | **3 hinge zgloba + `position` aktuatori**, integrator `implicitfast` | `ball` zglob + sopstveni PD u Python-u | Implicitno prigušenje je stabilno na 600 Hz (pandan stable PD-u). Rizik: Euler singularitet kod ramena; tada prelazimo na alternativu. |
+| D2 | Akcija | 28 ciljnih uglova, `a = q_ref_offset + skala · izlaz` (bez reference u akciji, kao u radu) | axis-angle (36D) kao u radu | Prirodno za hinge zglobove; odstupanje se upisuje u izveštaj |
+| D3 | Konverzija Y-up → Z-up | rotacija +90° oko x: `p → (x, −z, y)`, `q(w,x,y,z) → (w, x, −z, y)` | | Jedno mesto konverzije (`motion.py`, `convert_character.py`) |
+| D4 | Backflip ciklus | ciklično kao u originalu (`wrap`): epizoda 20 s, koren se pomera za razliku između početka i kraja klipa | jedan ciklus po epizodi | Original trenira ponavljane salte |
+| D5 | Optimizator | Adam (actor 1e-4, critic 3e-4) | SGD kao u originalu | Adam je robusniji uz malo podešavanja; vremena za podešavanje nemamo |
+| D6 | Paralelizam | `gymnasium.vector.AsyncVectorEnv`, 14–16 procesa | MJX na GPU-u | Prvo izmeriti propusnost; MJX samo ako je < 2k koraka/s |
+| D7 | Redosled veština | **walk prvo** (kratko treniranje kao test celog lanca), pa backflip | odmah backflip | Ako walk ne uči, greška je u lancu, a ne u težini zadatka. Isti kod, samo drugi config. |
+
+## Radni paketi (redom, svaki ima test koji mora da prođe)
+
+### P1 — Model humanoida (`deepmimic/character.py` → `assets/humanoid3d.xml`)
+- Parsira `humanoid3d.txt`, gradi MJCF: hijerarhija tela, geometrije (sfera/kapsula/kutija), mase, hinge trojke za sferne zglobove sa opsezima, `position` aktuatori sa kp/kd i ograničenjima momenta, pod, kontakt-parametri.
+- Imena tela i zglobova ista kao u originalu, da bi mapiranje bilo trivijalno.
+- **Test:** `simtool info`: masa 45 kg, visina oko 1.62 m, 28 aktuatora. `simtool scene --hold --lift 0`: lik stoji bar 2 s u nultoj pozi.
+
+### P2 — Mocap (`deepmimic/motion.py`)
+- Učitava `.txt`, konvertuje Y-up u Z-up, pretvara kvaternione zglobova u hinge uglove, računa brzine konačnim razlikama, interpolira (slerp za koren), ciklični pomeraj korena.
+- Iz MuJoCo FK računa reference za nagradu: lokalne rotacije zglobova, end-effektore (2 šake, 2 stopala) i centar mase.
+- Izvozi `.npz` trajektoriju za `simtool`.
+- **Test:** `simtool render` walk i backflip klipova: prirodan pokret, stopala na podu, salto se vidi. Ponovno sastavljeni kvaternioni iz hinge uglova se poklapaju sa originalom (greška < 1e-6).
+
+### P3 — Nagrada i stanje (`deepmimic/reward.py`, `deepmimic/obs.py`)
+- Stanje (kao u radu): pozicije i rotacije (kvaternioni) svih tela relativno u odnosu na koren, u okviru usmerenom po pravcu korena; linearne i ugaone brzine; faza φ.
+- Nagrada: 0.65 r_p + 0.1 r_v + 0.15 r_e + 0.1 r_c, sa skalama 2, 0.1, 40, 10. Članovi se vraćaju i pojedinačno, kroz `info`.
+- **Test:** kad je stanje jednako referenci, svi članovi su = 1. Šum na pozi monotono smanjuje r_p.
+
+### P4 — Okruženje (`deepmimic/env.py`)
+- `reset`: RSI (φ0 ~ U[0,1)) ili fiksni početak, iz config-a.
+- `step`: akcija → `ctrl`, 20 substep-ova; ET po kontaktu tela koja nisu stopala; zatim nagrada i stanje.
+- **Test:** ako se kao akcija daju referentni uglovi (bez učenja), lik prati walk oko 1 s pre pada. ET radi u `scene` scenarijima. Propusnost se meri (koraka/s po procesu).
+
+### P5 — PPO (`deepmimic/ppo.py`, `scripts/train.py`)
+- Actor-critic 1024-512, fiksna σ, normalizacija observacija, GAE(λ), clip-PPO, checkpointi, tensorboard (ukupna nagrada i svaki član posebno, dužina epizode, propusnost).
+- Config u YAML-u; svaki run čuva config, git hash i seed u `runs/<ime>/`.
+- **Test:** rešava `Hopper-v5` (povrat > 2000 za oko 1M koraka) pre nego što se pusti na humanoida.
+
+### P6 — Treniranje
+- Walk (provera lanca) → backflip (glavni run, preko noći, u `tmux`-u).
+- **Test:** walk stabilan 20 s; backflip sa NR > 0.6 i pravim saltom na videu.
+
+### P7 — Evaluacija i materijal za poster (`scripts/eval.py`, `simtool render`)
+- NR bez šuma, trajanje do pada, video sim pored reference, grafici učenja.
+- Opciono: ablacija bez RSI na backflip-u, i test guranja (`simtool scene --push`).
+
+## Podela u paru
+
+| Osoba A — simulacija | Osoba B — učenje |
+|---|---|
+| P1 model, P2 mocap, P3 nagrada i stanje, P4 okruženje | P5 PPO (testira se na Hopper-u nezavisno od A), `train.py`, logovanje, P7 eval |
+
+Spajaju se na P4 → P6, preko Gymnasium interfejsa iz CLAUDE.md.
+
+## Rizici
+
+| Rizik | Rezervni plan |
+|---|---|
+| Euler singularitet kod ramena (D1) | `ball` zglob + PD u Python-u na 1.2 kHz |
+| Lik se ne drži ni uz referentne akcije (P4) | Proveri kp/kd, trenje, kontakt-parametre (`simtool scene --hold`), substep-ove |
+| PPO ne uči walk | Proveri normalizaciju, skalu akcija i σ; Stable-Baselines3 PPO kao kontrola |
+| Backflip ne konvergira na vreme | Poster sa walk-om + delimičan backflip + analiza; ablacija na walk-u |

@@ -1,0 +1,407 @@
+"""Alat za pregled i debug MuJoCo scena.
+
+Podkomande:
+  info    sažetak modela (mase, visina, zglobovi, aktuatori)
+  render  trajektorija (.npz sa qpos) ili jedno stanje -> PNG mreža kadrova ili MP4
+  scene   postavi stanje, opciono drži pozu PD-om, gurni telo, simuliraj, izvesti trajektoriju
+  view    interaktivni MuJoCo prozor (WSLg), sa ili bez reprodukcije trajektorije
+
+Format trajektorije (.npz): qpos (T, nq), opciono qvel (T, nv) i fps (skalar, podrazumevano 30).
+"""
+import argparse
+import json
+import time
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+JOINT_TYPES = {0: "free", 1: "ball", 2: "slide", 3: "hinge"}
+
+
+def load_model(path):
+    return mujoco.MjModel.from_xml_path(str(path))
+
+
+def load_traj(path, model):
+    data = np.load(path)
+    qpos = np.atleast_2d(data["qpos"])
+    if qpos.shape[1] != model.nq:
+        raise SystemExit(f"{path}: qpos ima {qpos.shape[1]} kolona, model.nq = {model.nq}")
+    qvel = data["qvel"] if "qvel" in data else None
+    fps = float(data["fps"]) if "fps" in data else 30.0
+    return qpos, qvel, fps
+
+
+def save_traj(path, qpos, fps, qvel=None):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    arrays = {"qpos": np.asarray(qpos), "fps": np.float64(fps)}
+    if qvel is not None:
+        arrays["qvel"] = np.asarray(qvel)
+    np.savez(path, **arrays)
+    return path
+
+
+def obj_name(model, objtype, idx):
+    return mujoco.mj_id2name(model, objtype, idx) or f"#{idx}"
+
+
+def obj_id(model, objtype, name):
+    idx = mujoco.mj_name2id(model, objtype, name)
+    if idx < 0:
+        raise SystemExit(f"Ne postoji objekat '{name}' ({objtype.name})")
+    return idx
+
+
+def root_free_joint(model):
+    for j in range(model.njnt):
+        if model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE:
+            return j
+    return None
+
+
+def body_geom_extent_z(model, data):
+    """Raspon z koordinata tela (sve geometrije van world tela), iz lokalnih AABB-ova zarotiranih u svet."""
+    geoms = np.flatnonzero(model.geom_bodyid > 0)
+    if geoms.size == 0:
+        return 0.0, 0.0
+    center_local = model.geom_aabb[geoms, :3]
+    half_local = model.geom_aabb[geoms, 3:]
+    rot_z = data.geom_xmat[geoms].reshape(-1, 3, 3)[:, 2, :]
+    center_z = data.geom_xpos[geoms, 2] + np.einsum("ij,ij->i", rot_z, center_local)
+    half_z = np.einsum("ij,ij->i", np.abs(rot_z), half_local)
+    return float((center_z - half_z).min()), float((center_z + half_z).max())
+
+
+def model_summary(model, data):
+    mujoco.mj_forward(model, data)
+    zmin, zmax = body_geom_extent_z(model, data)
+    bodies = [
+        {
+            "id": b,
+            "name": obj_name(model, mujoco.mjtObj.mjOBJ_BODY, b),
+            "parent": obj_name(model, mujoco.mjtObj.mjOBJ_BODY, model.body_parentid[b]),
+            "mass": round(float(model.body_mass[b]), 4),
+            "pos": np.round(data.xpos[b], 4).tolist(),
+        }
+        for b in range(1, model.nbody)
+    ]
+    joints = []
+    for j in range(model.njnt):
+        entry = {
+            "name": obj_name(model, mujoco.mjtObj.mjOBJ_JOINT, j),
+            "type": JOINT_TYPES[int(model.jnt_type[j])],
+            "body": obj_name(model, mujoco.mjtObj.mjOBJ_BODY, model.jnt_bodyid[j]),
+            "qposadr": int(model.jnt_qposadr[j]),
+            "dofadr": int(model.jnt_dofadr[j]),
+        }
+        if model.jnt_limited[j]:
+            entry["range"] = np.round(model.jnt_range[j], 4).tolist()
+        joints.append(entry)
+    actuators = []
+    for a in range(model.nu):
+        entry = {"name": obj_name(model, mujoco.mjtObj.mjOBJ_ACTUATOR, a)}
+        if model.actuator_trntype[a] == mujoco.mjtTrn.mjTRN_JOINT:
+            entry["joint"] = obj_name(model, mujoco.mjtObj.mjOBJ_JOINT, model.actuator_trnid[a, 0])
+        entry["kp"] = float(model.actuator_gainprm[a, 0])
+        entry["kv"] = float(-model.actuator_biasprm[a, 2])
+        if model.actuator_forcelimited[a]:
+            entry["forcerange"] = model.actuator_forcerange[a].tolist()
+        if model.actuator_ctrllimited[a]:
+            entry["ctrlrange"] = np.round(model.actuator_ctrlrange[a], 4).tolist()
+        actuators.append(entry)
+    return {
+        "nq": model.nq,
+        "nv": model.nv,
+        "nu": model.nu,
+        "nbody": model.nbody - 1,
+        "ngeom": model.ngeom,
+        "timestep": model.opt.timestep,
+        "integrator": mujoco.mjtIntegrator(model.opt.integrator).name,
+        "gravity": model.opt.gravity.tolist(),
+        "total_mass": round(float(model.body_mass.sum()), 4),
+        "height_approx": round(zmax - zmin, 4),
+        "z_range": [round(zmin, 4), round(zmax, 4)],
+        "bodies": bodies,
+        "joints": joints,
+        "actuators": actuators,
+    }
+
+
+def print_summary(s):
+    print(f"nq={s['nq']} nv={s['nv']} nu={s['nu']} tela={s['nbody']} geom={s['ngeom']}")
+    print(f"timestep={s['timestep']} integrator={s['integrator']} gravity={s['gravity']}")
+    print(f"ukupna masa={s['total_mass']} kg   visina≈{s['height_approx']} m   z∈{s['z_range']}")
+    print("\nTELA (ime, roditelj, masa, svetska pozicija)")
+    for b in s["bodies"]:
+        print(f"  {b['id']:2d} {b['name']:18s} <- {b['parent']:18s} {b['mass']:7.3f}  {b['pos']}")
+    print("\nZGLOBOVI (ime, tip, telo, qposadr, opseg)")
+    for j in s["joints"]:
+        print(f"  {j['name']:22s} {j['type']:6s} {j['body']:18s} q[{j['qposadr']}] {j.get('range', '')}")
+    if s["actuators"]:
+        print("\nAKTUATORI (ime, zglob, kp, kv, forcerange)")
+        for a in s["actuators"]:
+            print(f"  {a['name']:22s} {a.get('joint', '-'):22s} kp={a['kp']:<8g} kv={a['kv']:<8g} {a.get('forcerange', '')}")
+
+
+def cmd_info(args):
+    model = load_model(args.model)
+    data = mujoco.MjData(model)
+    if args.traj:
+        qpos, _, _ = load_traj(args.traj, model)
+        data.qpos[:] = qpos[args.frame]
+    summary = model_summary(model, data)
+    if args.json:
+        print(json.dumps(summary, indent=2))
+    else:
+        print_summary(summary)
+
+
+def make_camera(model, args):
+    cam = mujoco.MjvCamera()
+    track = args.track
+    if track is None:
+        free = root_free_joint(model)
+        track = model.jnt_bodyid[free] if free is not None else 0
+    elif not str(track).isdigit():
+        track = obj_id(model, mujoco.mjtObj.mjOBJ_BODY, track)
+    cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
+    cam.trackbodyid = int(track)
+    cam.distance = args.distance
+    cam.azimuth = args.azimuth
+    cam.elevation = args.elevation
+    return cam
+
+
+def render_states(model, qpos_seq, args):
+    data = mujoco.MjData(model)
+    cam = make_camera(model, args)
+    frames = []
+    with mujoco.Renderer(model, args.height, args.width) as renderer:
+        for q in qpos_seq:
+            data.qpos[:] = q
+            mujoco.mj_forward(model, data)
+            renderer.update_scene(data, camera=cam)
+            frames.append(renderer.render().copy())
+    return frames
+
+
+def save_grid(frames, labels, out, cols):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    rows = int(np.ceil(len(frames) / cols))
+    h, w = frames[0].shape[:2]
+    fig, axes = plt.subplots(rows, cols, figsize=(cols * w / 100, rows * (h / 100 + 0.3)), squeeze=False)
+    for ax in axes.flat:
+        ax.axis("off")
+    for ax, img, label in zip(axes.flat, frames, labels):
+        ax.imshow(img)
+        ax.set_title(label, fontsize=9)
+    fig.tight_layout(pad=0.2)
+    fig.savefig(out, dpi=100)
+    plt.close(fig)
+
+
+def cmd_render(args):
+    model = load_model(args.model)
+    if args.traj:
+        qpos, _, fps = load_traj(args.traj, model)
+    else:
+        data = mujoco.MjData(model)
+        qpos, fps = data.qpos[None].copy(), 30.0
+    ref = None
+    if args.ref:
+        ref_model = load_model(args.ref_model or args.model)
+        ref_qpos, _, _ = load_traj(args.ref, ref_model)
+        n = min(len(qpos), len(ref_qpos))
+        qpos, ref_qpos = qpos[:n], ref_qpos[:n]
+
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if args.video:
+        step = max(1, int(round(fps / args.video_fps)))
+        idx = np.arange(0, len(qpos), step)
+    else:
+        idx = np.unique(np.linspace(0, len(qpos) - 1, min(args.frames, len(qpos))).round().astype(int))
+
+    frames = render_states(model, qpos[idx], args)
+    if args.ref:
+        ref_frames = render_states(ref_model, ref_qpos[idx], args)
+        frames = [np.concatenate([a, b], axis=1) for a, b in zip(frames, ref_frames)]
+
+    if args.video:
+        import imageio.v2 as imageio
+
+        imageio.mimwrite(out, frames, fps=fps / step, macro_block_size=1)
+    else:
+        save_grid(frames, [f"#{i}  t={i / fps:.2f}s" for i in idx], out, args.cols)
+    print(f"sačuvano: {out}  ({len(frames)} kadrova{', levo=sim desno=ref' if args.ref else ''})")
+
+
+def parse_set(model, data, assignments):
+    for item in assignments:
+        name, value = item.split("=", 1)
+        j = obj_id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
+        adr = model.jnt_qposadr[j]
+        vals = [float(v) for v in value.split(",")]
+        data.qpos[adr : adr + len(vals)] = vals
+
+
+def hold_pose_ctrl(model, data):
+    for a in range(model.nu):
+        if model.actuator_trntype[a] == mujoco.mjtTrn.mjTRN_JOINT:
+            data.ctrl[a] = data.qpos[model.jnt_qposadr[model.actuator_trnid[a, 0]]]
+
+
+def contact_pairs(model, data):
+    pairs = []
+    for i in range(data.ncon):
+        c = data.contact[i]
+        b1, b2 = model.geom_bodyid[c.geom1], model.geom_bodyid[c.geom2]
+        pairs.append(
+            (
+                obj_name(model, mujoco.mjtObj.mjOBJ_BODY, b1),
+                obj_name(model, mujoco.mjtObj.mjOBJ_BODY, b2),
+                round(float(c.dist), 4),
+            )
+        )
+    return pairs
+
+
+def cmd_scene(args):
+    model = load_model(args.model)
+    data = mujoco.MjData(model)
+    if args.traj:
+        qpos, qvel, _ = load_traj(args.traj, model)
+        data.qpos[:] = qpos[args.frame]
+        if qvel is not None and args.with_vel:
+            data.qvel[:] = qvel[args.frame]
+    parse_set(model, data, args.set)
+    if args.lift is not None:
+        free = root_free_joint(model)
+        mujoco.mj_forward(model, data)
+        zmin, _ = body_geom_extent_z(model, data)
+        data.qpos[model.jnt_qposadr[free] + 2] += args.lift - zmin
+    mujoco.mj_forward(model, data)
+    if args.hold:
+        hold_pose_ctrl(model, data)
+
+    push = None
+    if args.push:
+        body, force, start, dur = args.push.split(":")
+        push = (obj_id(model, mujoco.mjtObj.mjOBJ_BODY, body), np.array([float(f) for f in force.split(",")]), float(start), float(dur))
+
+    free = root_free_joint(model)
+    root_z_adr = model.jnt_qposadr[free] + 2 if free is not None else None
+    record_every = max(1, int(round(1.0 / (args.fps * model.opt.timestep))))
+    traj_q, traj_v, root_z = [data.qpos.copy()], [data.qvel.copy()], []
+    n_steps = int(round(args.seconds / model.opt.timestep))
+    for k in range(n_steps):
+        data.xfrc_applied[:] = 0
+        if push and push[2] <= data.time < push[2] + push[3]:
+            data.xfrc_applied[push[0], :3] = push[1]
+        mujoco.mj_step(model, data)
+        if (k + 1) % record_every == 0:
+            traj_q.append(data.qpos.copy())
+            traj_v.append(data.qvel.copy())
+            if root_z_adr is not None:
+                root_z.append(float(data.qpos[root_z_adr]))
+
+    print(f"simulirano {data.time:.3f}s ({n_steps} koraka, dt={model.opt.timestep})")
+    if root_z:
+        z = np.array(root_z)
+        print(f"visina korena: start={traj_q[0][root_z_adr]:.3f} min={z.min():.3f} max={z.max():.3f} kraj={z[-1]:.3f}")
+    print(f"kontakti na kraju ({data.ncon}):")
+    for b1, b2, dist in contact_pairs(model, data):
+        print(f"  {b1} <-> {b2}  dist={dist}")
+    if data.warning is not None:
+        warns = [(mujoco.mjtWarning(i).name, int(w.number)) for i, w in enumerate(data.warning) if w.number]
+        if warns:
+            print("UPOZORENJA:", warns)
+    if args.out:
+        path = save_traj(args.out, np.array(traj_q), args.fps, np.array(traj_v))
+        print(f"trajektorija: {path}  ({len(traj_q)} kadrova @ {args.fps} fps)")
+
+
+def cmd_view(args):
+    import mujoco.viewer
+
+    model = load_model(args.model)
+    data = mujoco.MjData(model)
+    if not args.traj:
+        mujoco.viewer.launch(model, data)
+        return
+    qpos, _, fps = load_traj(args.traj, model)
+    with mujoco.viewer.launch_passive(model, data) as viewer:
+        start = time.time()
+        while viewer.is_running():
+            i = int((time.time() - start) * fps * args.speed) % len(qpos)
+            data.qpos[:] = qpos[i]
+            mujoco.mj_forward(model, data)
+            viewer.sync()
+            time.sleep(1.0 / 120)
+
+
+def add_camera_args(p):
+    p.add_argument("--track", default=None, help="telo koje kamera prati (ime ili id); podrazumevano koren")
+    p.add_argument("--distance", type=float, default=4.0)
+    p.add_argument("--azimuth", type=float, default=90.0, help="90 = pogled sa strane")
+    p.add_argument("--elevation", type=float, default=-10.0)
+    p.add_argument("--width", type=int, default=320)
+    p.add_argument("--height", type=int, default=240)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("info")
+    p.add_argument("--model", required=True)
+    p.add_argument("--traj")
+    p.add_argument("--frame", type=int, default=0)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_info)
+
+    p = sub.add_parser("render")
+    p.add_argument("--model", required=True)
+    p.add_argument("--traj", help="npz sa qpos; bez njega se renderuje početno stanje modela")
+    p.add_argument("--ref", help="druga trajektorija (npr. mocap referenca) prikazana desno")
+    p.add_argument("--ref-model", help="model za --ref ako se razlikuje")
+    p.add_argument("--out", default="debug/render.png")
+    p.add_argument("--frames", type=int, default=8, help="broj kadrova u PNG mreži")
+    p.add_argument("--cols", type=int, default=4)
+    p.add_argument("--video", action="store_true", help="MP4 umesto PNG mreže")
+    p.add_argument("--video-fps", type=float, default=30.0)
+    add_camera_args(p)
+    p.set_defaults(func=cmd_render)
+
+    p = sub.add_parser("scene")
+    p.add_argument("--model", required=True)
+    p.add_argument("--traj", help="početno stanje iz trajektorije")
+    p.add_argument("--frame", type=int, default=0)
+    p.add_argument("--with-vel", action="store_true", help="uzmi i qvel iz trajektorije")
+    p.add_argument("--set", action="append", default=[], help="zglob=vrednost[,vrednost...] (može više puta)")
+    p.add_argument("--lift", type=float, help="podigni koren tako da najniža tačka bude na ovoj visini")
+    p.add_argument("--hold", action="store_true", help="position aktuatori drže početnu pozu")
+    p.add_argument("--push", help="telo:fx,fy,fz:start_s:trajanje_s")
+    p.add_argument("--seconds", type=float, default=2.0)
+    p.add_argument("--fps", type=float, default=30.0)
+    p.add_argument("--out", default="debug/scene.npz", help="izlazna trajektorija za render")
+    p.set_defaults(func=cmd_scene)
+
+    p = sub.add_parser("view")
+    p.add_argument("--model", required=True)
+    p.add_argument("--traj")
+    p.add_argument("--speed", type=float, default=1.0)
+    p.set_defaults(func=cmd_view)
+
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

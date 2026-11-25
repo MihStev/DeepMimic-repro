@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+third_party/
+runs/
+debug/
+*.mp4
