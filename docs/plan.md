@@ -120,6 +120,11 @@ Rokovi: poster 3. 12. 2026, izveštaj 18. 12. 2026.
 
 Spajaju se na P4 → P6, preko Gymnasium interfejsa iz CLAUDE.md.
 
+**Odluka (25. 11.):** P3–P5 (nagradu, stanje, okruženje i PPO) pišu korisnik i partner, a
+Claude je supervizor: daje specifikaciju i testove prihvatanja unapred, pregleda kod i
+pomaže pri debagovanju. Razlog: RL deo je suština projekta i mora da bude njihov rad.
+Redosled pisanja: `reward.py` → `obs.py` → `env.py` (paralelno, nezavisno: `ppo.py` na Hopper-u).
+
 ## Rizici
 
 | Rizik | Rezervni plan |
