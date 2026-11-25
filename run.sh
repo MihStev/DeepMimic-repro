@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pokreće komandu u conda okruženju "deepmimic" iz korena repoa: ./run.sh python tools/simtool.py info ...
+# Runs a command inside the "deepmimic" conda environment from the repo root: ./run.sh python tools/simtool.py info ...
 set -e
 source "$HOME/miniconda3/etc/profile.d/conda.sh"
 conda activate deepmimic

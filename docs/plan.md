@@ -55,6 +55,11 @@ Rokovi: poster 3. 12. 2026, izveštaj 18. 12. 2026.
 - `logs/deepmimic_humanoid_spinkick_log.txt`: referentna kriva učenja. Epizoda (10 s = 300 koraka)
   se popunjava oko **65M uzoraka**, plato oko 200M (4096 GPU okruženja, oko 2 h). To je okvir
   za očekivanja i za poster.
+- **Nalazi iz P2 (`scripts/check_motion.py`):** `humanoid_walk.pkl` ima NaN u sva 3 dof-a vrata
+  (loader ih menja nulom). Wrap klipovi se ne zatvaraju savršeno: backflip ima 6° razlike (levi
+  skočni zglob), run 22° (desno rame), pa na granici ciklusa postoji mali skok poze. Najniža
+  tačka reference je do −3 cm (backflip), −1.8 cm (walk) i −5.9 cm (run) ispod poda; pri RSI
+  treba podići koren ako lik startuje u podu (P4).
 - `.pkl` i `.pt` su pickle formati (mogu da izvrše kod pri učitavanju). Zato `.pkl` čitamo
   restriktivnim unpickler-om (dozvoljeni samo numpy tipovi), a `.pt` sa `weights_only=True`.
 

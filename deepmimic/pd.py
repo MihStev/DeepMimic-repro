@@ -1,9 +1,9 @@
-"""PD kontrola zglobova (D1 a).
+"""Joint PD control (decision D1 a).
 
-ball:  τ = kp · log(q⁻¹ q*)   (rotacioni vektor u lokalnom okviru deteta, isti okvir kao ball dof-ovi)
+ball:  τ = kp · log(q⁻¹ q*)   (rotation vector in the child's local frame, the frame of ball dofs)
 hinge: τ = kp · (θ* − θ)
-Član −kd·ω nije ovde: to je prigušenje zgloba u modelu, koje `implicitfast` integriše implicitno.
-Ograničenje momenta primenjuje MuJoCo preko `forcerange` motora.
+The −kd·ω term is not computed here: it is the joint damping in the model, which `implicitfast`
+integrates implicitly. Torque limits are enforced by MuJoCo through the motors' `forcerange`.
 """
 import numpy as np
 
@@ -31,7 +31,7 @@ class PDController:
         self.set_target(np.zeros(self.num_dof))
 
     def set_target(self, dof):
-        """dof: (28,) u redosledu zglobova; exp-map (3) za ball, ugao (1) za hinge."""
+        """dof: (28,) in joint order; exp-map (3) per ball joint, angle (1) per hinge."""
         dof = np.asarray(dof, dtype=np.float64)
         self._target_quat = quat_from_expmap(dof[self._ball_dof])
         self._target_angle = dof[self._hinge_dof]

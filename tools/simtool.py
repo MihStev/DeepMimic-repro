@@ -1,12 +1,12 @@
-"""Alat za pregled i debug MuJoCo scena.
+"""Inspection and debugging tool for MuJoCo scenes.
 
-Podkomande:
-  info    sažetak modela (mase, visina, zglobovi, aktuatori)
-  render  trajektorija (.npz sa qpos) ili jedno stanje -> PNG mreža kadrova ili MP4
-  scene   postavi stanje, opciono drži pozu PD-om, gurni telo, simuliraj, izvesti trajektoriju
-  view    interaktivni MuJoCo prozor (WSLg), sa ili bez reprodukcije trajektorije
+Subcommands:
+  info    model summary (masses, height, joints, actuators)
+  render  trajectory (.npz with qpos) or a single state -> PNG frame grid or MP4
+  scene   set a state, optionally hold the pose, push a body, simulate, export the trajectory
+  view    interactive MuJoCo window (WSLg), physics or trajectory playback
 
-Format trajektorije (.npz): qpos (T, nq), opciono qvel (T, nv) i fps (skalar, podrazumevano 30).
+Trajectory format (.npz): qpos (T, nq), optional qvel (T, nv) and fps (scalar, default 30).
 """
 import argparse
 import json
@@ -26,7 +26,7 @@ def load_model(path):
 
 
 def new_data(model):
-    """Početno stanje je keyframe 0 ako postoji (npr. 'stand' u humanoid3d.xml), inače qpos0."""
+    """Initial state is keyframe 0 if the model has one (e.g. 'stand' in humanoid3d.xml), else qpos0."""
     data = mujoco.MjData(model)
     if model.nkey:
         mujoco.mj_resetDataKeyframe(model, data, 0)
@@ -37,7 +37,7 @@ def load_traj(path, model):
     data = np.load(path)
     qpos = np.atleast_2d(data["qpos"])
     if qpos.shape[1] != model.nq:
-        raise SystemExit(f"{path}: qpos ima {qpos.shape[1]} kolona, model.nq = {model.nq}")
+        raise SystemExit(f"{path}: qpos has {qpos.shape[1]} columns, model.nq = {model.nq}")
     qvel = data["qvel"] if "qvel" in data else None
     fps = float(data["fps"]) if "fps" in data else 30.0
     return qpos, qvel, fps
@@ -60,7 +60,7 @@ def obj_name(model, objtype, idx):
 def obj_id(model, objtype, name):
     idx = mujoco.mj_name2id(model, objtype, name)
     if idx < 0:
-        raise SystemExit(f"Ne postoji objekat '{name}' ({objtype.name})")
+        raise SystemExit(f"No object named '{name}' ({objtype.name})")
     return idx
 
 
@@ -127,17 +127,17 @@ def model_summary(model, data):
 
 
 def print_summary(s):
-    print(f"nq={s['nq']} nv={s['nv']} nu={s['nu']} tela={s['nbody']} geom={s['ngeom']}")
+    print(f"nq={s['nq']} nv={s['nv']} nu={s['nu']} bodies={s['nbody']} geoms={s['ngeom']}")
     print(f"timestep={s['timestep']} integrator={s['integrator']} gravity={s['gravity']}")
-    print(f"ukupna masa={s['total_mass']} kg   visina≈{s['height_approx']} m   z∈{s['z_range']}")
-    print("\nTELA (ime, roditelj, masa, svetska pozicija)")
+    print(f"total mass={s['total_mass']} kg   height≈{s['height_approx']} m   z∈{s['z_range']}")
+    print("\nBODIES (name, parent, mass, world position)")
     for b in s["bodies"]:
         print(f"  {b['id']:2d} {b['name']:18s} <- {b['parent']:18s} {b['mass']:7.3f}  {b['pos']}")
-    print("\nZGLOBOVI (ime, tip, telo, qposadr, opseg)")
+    print("\nJOINTS (name, type, body, qposadr, range)")
     for j in s["joints"]:
         print(f"  {j['name']:22s} {j['type']:6s} {j['body']:18s} q[{j['qposadr']}] {j.get('range', '')}")
     if s["actuators"]:
-        print("\nAKTUATORI (ime, zglob, kp, kv, forcerange)")
+        print("\nACTUATORS (name, joint, kp, kv, forcerange)")
         for a in s["actuators"]:
             print(f"  {a['name']:22s} {a.get('joint', '-'):22s} kp={a['kp']:<8g} kv={a['kv']:<8g} {a.get('forcerange', '')}")
 
@@ -211,7 +211,6 @@ def cmd_render(args):
     else:
         data = new_data(model)
         qpos, fps = data.qpos[None].copy(), 30.0
-    ref = None
     if args.ref:
         ref_model = load_model(args.ref_model or args.model)
         ref_qpos, _, _ = load_traj(args.ref, ref_model)
@@ -237,7 +236,7 @@ def cmd_render(args):
         imageio.mimwrite(out, frames, fps=fps / step, macro_block_size=1)
     else:
         save_grid(frames, [f"#{i}  t={i / fps:.2f}s" for i in idx], out, args.cols)
-    print(f"sačuvano: {out}  ({len(frames)} kadrova{', levo=sim desno=ref' if args.ref else ''})")
+    print(f"saved: {out}  ({len(frames)} frames{', left=sim right=ref' if args.ref else ''})")
 
 
 def parse_set(model, data, assignments):
@@ -309,20 +308,19 @@ def cmd_scene(args):
             if root_z_adr is not None:
                 root_z.append(float(data.qpos[root_z_adr]))
 
-    print(f"simulirano {data.time:.3f}s ({n_steps} koraka, dt={model.opt.timestep})")
+    print(f"simulated {data.time:.3f}s ({n_steps} steps, dt={model.opt.timestep})")
     if root_z:
         z = np.array(root_z)
-        print(f"visina korena: start={traj_q[0][root_z_adr]:.3f} min={z.min():.3f} max={z.max():.3f} kraj={z[-1]:.3f}")
-    print(f"kontakti na kraju ({data.ncon}):")
+        print(f"root height: start={traj_q[0][root_z_adr]:.3f} min={z.min():.3f} max={z.max():.3f} end={z[-1]:.3f}")
+    print(f"contacts at the end ({data.ncon}):")
     for b1, b2, dist in contact_pairs(model, data):
         print(f"  {b1} <-> {b2}  dist={dist}")
-    if data.warning is not None:
-        warns = [(mujoco.mjtWarning(i).name, int(w.number)) for i, w in enumerate(data.warning) if w.number]
-        if warns:
-            print("UPOZORENJA:", warns)
+    warns = [(mujoco.mjtWarning(i).name, int(w.number)) for i, w in enumerate(data.warning) if w.number]
+    if warns:
+        print("WARNINGS:", warns)
     if args.out:
         path = save_traj(args.out, np.array(traj_q), args.fps, np.array(traj_v))
-        print(f"trajektorija: {path}  ({len(traj_q)} kadrova @ {args.fps} fps)")
+        print(f"trajectory: {path}  ({len(traj_q)} frames @ {args.fps} fps)")
 
 
 def cmd_view(args):
@@ -360,9 +358,9 @@ def cmd_view(args):
 
 
 def add_camera_args(p):
-    p.add_argument("--track", default=None, help="telo koje kamera prati (ime ili id); podrazumevano koren")
+    p.add_argument("--track", default=None, help="body followed by the camera (name or id); default: root")
     p.add_argument("--distance", type=float, default=4.0)
-    p.add_argument("--azimuth", type=float, default=90.0, help="90 = pogled sa strane")
+    p.add_argument("--azimuth", type=float, default=90.0, help="90 = side view")
     p.add_argument("--elevation", type=float, default=-10.0)
     p.add_argument("--width", type=int, default=320)
     p.add_argument("--height", type=int, default=240)
@@ -381,36 +379,36 @@ def main():
 
     p = sub.add_parser("render")
     p.add_argument("--model", required=True)
-    p.add_argument("--traj", help="npz sa qpos; bez njega se renderuje početno stanje modela")
-    p.add_argument("--ref", help="druga trajektorija (npr. mocap referenca) prikazana desno")
-    p.add_argument("--ref-model", help="model za --ref ako se razlikuje")
+    p.add_argument("--traj", help="npz with qpos; without it the initial model state is rendered")
+    p.add_argument("--ref", help="second trajectory (e.g. mocap reference) shown on the right")
+    p.add_argument("--ref-model", help="model for --ref if it differs")
     p.add_argument("--out", default="debug/render.png")
-    p.add_argument("--frames", type=int, default=8, help="broj kadrova u PNG mreži")
+    p.add_argument("--frames", type=int, default=8, help="number of frames in the PNG grid")
     p.add_argument("--cols", type=int, default=4)
-    p.add_argument("--video", action="store_true", help="MP4 umesto PNG mreže")
+    p.add_argument("--video", action="store_true", help="MP4 instead of a PNG grid")
     p.add_argument("--video-fps", type=float, default=30.0)
     add_camera_args(p)
     p.set_defaults(func=cmd_render)
 
     p = sub.add_parser("scene")
     p.add_argument("--model", required=True)
-    p.add_argument("--traj", help="početno stanje iz trajektorije")
+    p.add_argument("--traj", help="initial state from a trajectory")
     p.add_argument("--frame", type=int, default=0)
-    p.add_argument("--with-vel", action="store_true", help="uzmi i qvel iz trajektorije")
-    p.add_argument("--set", action="append", default=[], help="zglob=vrednost[,vrednost...] (može više puta)")
-    p.add_argument("--lift", type=float, help="podigni koren tako da najniža tačka bude na ovoj visini")
-    p.add_argument("--hold", action="store_true", help="position aktuatori drže početnu pozu")
-    p.add_argument("--push", help="telo:fx,fy,fz:start_s:trajanje_s")
+    p.add_argument("--with-vel", action="store_true", help="also take qvel from the trajectory")
+    p.add_argument("--set", action="append", default=[], help="joint=value[,value...] (repeatable)")
+    p.add_argument("--lift", type=float, help="lift the root so that the lowest point is at this height")
+    p.add_argument("--hold", action="store_true", help="position actuators hold the initial pose")
+    p.add_argument("--push", help="body:fx,fy,fz:start_s:duration_s")
     p.add_argument("--seconds", type=float, default=2.0)
     p.add_argument("--fps", type=float, default=30.0)
-    p.add_argument("--out", default="debug/scene.npz", help="izlazna trajektorija za render")
+    p.add_argument("--out", default="debug/scene.npz", help="output trajectory for rendering")
     p.set_defaults(func=cmd_scene)
 
     p = sub.add_parser("view")
     p.add_argument("--model", required=True)
     p.add_argument("--traj")
     p.add_argument("--speed", type=float, default=1.0)
-    p.add_argument("--pd", action="store_true", help="fizika uz PD koji drži 'stand' (samo humanoid3d.xml)")
+    p.add_argument("--pd", action="store_true", help="physics with a PD controller holding 'stand' (humanoid3d.xml only)")
     p.set_defaults(func=cmd_view)
 
     args = parser.parse_args()

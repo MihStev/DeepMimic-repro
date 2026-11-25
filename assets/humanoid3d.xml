@@ -1,5 +1,5 @@
 <mujoco model="humanoid3d">
-  <!-- Generisano iz humanoid.xml skriptom deepmimic/character.py; ne menjati ručno. -->
+  <!-- Generated from humanoid.xml by deepmimic/character.py; do not edit by hand. -->
   <compiler angle="radian" />
   <option timestep="0.001666666667" integrator="implicitfast" />
   <statistic center="0 0 0.9" extent="2" />

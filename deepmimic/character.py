@@ -1,12 +1,12 @@
-"""MimicKit humanoid -> MuJoCo model za DeepMimic.
+"""MimicKit humanoid -> MuJoCo model for DeepMimic.
 
-Izvor (`third_party/MimicKit_Data/assets/humanoid/humanoid.xml`) zapisuje svaki sferni zglob kao
-trojku hinge-ova `<ime>_x/_y/_z` sa `stiffness` (kp), `damping` (kd) i `actuatorfrcrange`.
-Ovde se trojka zamenjuje jednim `ball` zglobom (D1 a):
-  - kd ostaje kao prigušenje zgloba (`implicitfast` ga integriše implicitno),
-  - kp se čuva u `<custom><numeric name="kp/<zglob>">`, a PD moment računa `pd.PDController`,
-  - po zglobu idu motori (3 za ball, 1 za hinge) sa `forcerange` = ograničenje momenta.
-Dodaju se pod, svetlo, opcije simulacije i poza "stand" (ruke spuštene iz T-poze).
+The source (`third_party/MimicKit_Data/assets/humanoid/humanoid.xml`) stores every spherical joint
+as a hinge triplet `<name>_x/_y/_z` with `stiffness` (kp), `damping` (kd) and `actuatorfrcrange`.
+Here each triplet becomes a single `ball` joint (decision D1 a):
+  - kd stays as joint damping (`implicitfast` integrates it implicitly),
+  - kp is stored in `<custom><numeric name="kp/<joint>">`; the PD torque is computed by `pd.PDController`,
+  - each joint gets motors (3 for ball, 1 for hinge) with `forcerange` = torque limit.
+A floor, a light, simulation options and a 'stand' pose (arms lowered from the T-pose) are added.
 """
 import argparse
 import xml.etree.ElementTree as ET
@@ -17,7 +17,7 @@ import mujoco
 import numpy as np
 
 from deepmimic.mjutil import geom_extent_z, name_of
-from deepmimic.rotations import quat_from_expmap
+from deepmimic.rotations import quat_from_expmap, quat_to_expmap
 
 REPO = Path(__file__).resolve().parents[1]
 SOURCE_XML = REPO / "third_party/MimicKit_Data/assets/humanoid/humanoid.xml"
@@ -64,7 +64,7 @@ def _convert_joints(body):
     first = joints[0]
     gains = {(j.get("stiffness"), j.get("damping"), j.get("armature"), j.get("actuatorfrcrange")) for j in joints}
     if len(gains) != 1:
-        raise ValueError(f"{body.get('name')}: zglobovi imaju različita pojačanja {gains}")
+        raise ValueError(f"{body.get('name')}: joints have different gains {gains}")
     kp, kd = float(first.get("stiffness")), float(first.get("damping"))
     armature = float(first.get("armature", 0.0))
     torque_limit = float(first.get("actuatorfrcrange").split()[1])
@@ -73,7 +73,7 @@ def _convert_joints(body):
         names = [j.get("name") for j in joints]
         base = names[0][:-2]
         if names != [f"{base}_x", f"{base}_y", f"{base}_z"]:
-            raise ValueError(f"{body.get('name')}: neočekivana imena {names}")
+            raise ValueError(f"{body.get('name')}: unexpected joint names {names}")
         index = list(body).index(first)
         for j in joints:
             body.remove(j)
@@ -87,7 +87,7 @@ def _convert_joints(body):
             first.attrib.pop(key, None)
         return JointSpec(first.get("name"), "hinge", kp, kd, torque_limit, armature)
 
-    raise ValueError(f"{body.get('name')}: {len(joints)} zglobova nije podržano")
+    raise ValueError(f"{body.get('name')}: {len(joints)} joints per body are not supported")
 
 
 def _add_scene(root):
@@ -151,15 +151,29 @@ def stand_dof(joints):
 
 
 def dof_to_qpos(joints, nq, root_pos, root_quat, dof):
-    qpos = np.zeros(nq)
-    qpos[:3] = root_pos
-    qpos[3:7] = root_quat
+    """Batched over leading axes: root_pos (..., 3), root_quat (..., 4), dof (..., 28) -> qpos (..., nq)."""
+    dof = np.asarray(dof, dtype=np.float64)
+    qpos = np.zeros(dof.shape[:-1] + (nq,))
+    qpos[..., :3] = root_pos
+    qpos[..., 3:7] = root_quat
     for j in joints:
         if j.kind == "ball":
-            qpos[j.qposadr:j.qposadr + 4] = quat_from_expmap(dof[j.dof_slice])
+            qpos[..., j.qposadr:j.qposadr + 4] = quat_from_expmap(dof[..., j.dof_slice])
         else:
-            qpos[j.qposadr] = dof[j.dof_slice][0]
+            qpos[..., j.qposadr] = dof[..., j.dof_slice.start]
     return qpos
+
+
+def qpos_to_dof(joints, qpos):
+    """Inverse of dof_to_qpos for the joint part: qpos (..., nq) -> dof (..., 28)."""
+    qpos = np.asarray(qpos, dtype=np.float64)
+    dof = np.zeros(qpos.shape[:-1] + (sum(j.ndof for j in joints),))
+    for j in joints:
+        if j.kind == "ball":
+            dof[..., j.dof_slice] = quat_to_expmap(qpos[..., j.qposadr:j.qposadr + 4])
+        else:
+            dof[..., j.dof_slice.start] = qpos[..., j.qposadr]
+    return dof
 
 
 def _stand_qpos(xml_text):
@@ -185,7 +199,7 @@ def build(source=SOURCE_XML, output=OUTPUT_XML):
     keyframe = ET.SubElement(root, "keyframe")
     ET.SubElement(keyframe, "key", {"name": "stand", "qpos": " ".join(f"{x:.6g}" for x in stand)})
 
-    root.insert(0, ET.Comment(f" Generisano iz {source.name} skriptom deepmimic/character.py; ne menjati ručno. "))
+    root.insert(0, ET.Comment(f" Generated from {source.name} by deepmimic/character.py; do not edit by hand. "))
     ET.indent(tree, space="  ")
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -194,12 +208,12 @@ def build(source=SOURCE_XML, output=OUTPUT_XML):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Pravi assets/humanoid3d.xml iz MimicKit modela.")
+    parser = argparse.ArgumentParser(description="Builds assets/humanoid3d.xml from the MimicKit model.")
     parser.add_argument("--source", type=Path, default=SOURCE_XML)
     parser.add_argument("--out", type=Path, default=OUTPUT_XML)
     args = parser.parse_args()
     path, specs = build(args.source, args.out)
-    print(f"sačuvano: {path}")
+    print(f"saved: {path}")
     for s in specs:
         print(f"  {s.name:16s} {s.kind:5s} kp={s.kp:<6g} kd={s.kd:<5g} τmax={s.torque_limit:<5g} armature={s.armature:g}")
 

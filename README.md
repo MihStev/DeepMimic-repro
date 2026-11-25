@@ -1,109 +1,128 @@
-# DeepMimic u MuJoCo-u (MVA Robotics)
+# DeepMimic in MuJoCo (MVA Robotics)
 
-Reimplementacija rada *DeepMimic: Example-Guided Deep Reinforcement Learning of Physics-Based
-Character Skills* (Peng i saradnici, SIGGRAPH 2018) u MuJoCo-u i PyTorch-u. Cilj je da
-humanoid nauči **backflip** imitacijom mocap klipa, uz RSI i rano prekidanje epizode (ET).
+Reimplementation of *DeepMimic: Example-Guided Deep Reinforcement Learning of Physics-Based
+Character Skills* (Peng et al., SIGGRAPH 2018) with MuJoCo and PyTorch. Goal: a simulated
+humanoid learns a **backflip** by imitating a motion-capture clip, with reference state
+initialization (RSI) and early termination (ET).
 
-- Sažetak rada i odstupanja naše implementacije: [docs/paper_summary.md](docs/paper_summary.md)
-- Plan, odluke o dizajnu, postojeće implementacije: [docs/plan.md](docs/plan.md)
+- Paper summary and deviations of our implementation: [docs/paper_summary.md](docs/paper_summary.md)
+- Plan, design decisions, existing implementations, data analysis: [docs/plan.md](docs/plan.md)
 
-## Podešavanje (Ubuntu / WSL2)
+(`docs/` and `CLAUDE.md` are working notes in Serbian; code and this README are in English.)
+
+## Setup (Ubuntu / WSL2)
 
 ```bash
-git clone <url-ovog-repoa> ~/deepmimic && cd ~/deepmimic
+git clone https://github.com/MihStev/DeepMimic-repro.git ~/deepmimic && cd ~/deepmimic
 conda env create -f environment.yml
 chmod +x run.sh scripts/*.sh
 ./scripts/setup_data.sh
 ```
 
-Provera (treba da ispiše `True` i verziju MuJoCo-a):
+**MimicKit data must be downloaded manually.** The link is in the
+[MimicKit README](https://github.com/xbpeng/MimicKit#installation), step "Download assets and motion data".
+Unzip `MimicKit_Data.zip` so that `third_party/MimicKit_Data/motions/humanoid/humanoid_backflip.pkl` exists:
+```bash
+unzip -q /mnt/c/Users/<windows-user>/Downloads/MimicKit_Data.zip -d third_party/
+```
+
+Check (should print `True` and the MuJoCo version):
 ```bash
 ./run.sh python -c "import torch, mujoco; print(torch.cuda.is_available(), mujoco.__version__)"
 ```
 
-Sve Python komande se pokreću preko `./run.sh`, koji aktivira conda okruženje `deepmimic` i
-dodaje koren repoa u `PYTHONPATH`.
+All Python commands go through `./run.sh`, which activates the `deepmimic` conda environment and
+puts the repo root on `PYTHONPATH`.
 
-## Struktura
+## Layout
 
-| Putanja | Sadržaj |
+| Path | Contents |
 |---|---|
-| `deepmimic/` | Implementacija: model, mocap, nagrada, okruženje, PPO (u izradi) |
-| `assets/humanoid3d.xml` | Generisani MJCF model (ne menjati ručno; pravi ga `deepmimic/character.py`) |
-| `tests/` | Testovi pojedinačnih modula |
-| `configs/` | YAML konfiguracije eksperimenata |
-| `scripts/` | Pokretanje: preuzimanje podataka, treniranje, evaluacija |
-| `tools/simtool.py` | Pregled, render i manipulacija MuJoCo scena (debug) |
-| `docs/` | Sažetak rada, plan |
-| `third_party/` | Originalni podaci (nije u git-u, puni ga `scripts/setup_data.sh`) |
-| `runs/` | Rezultati treniranja (nije u git-u) |
-| `debug/` | Slike i videi iz `simtool`-a (nije u git-u) |
+| `deepmimic/` | Implementation: model, PD control, reference motion, (reward, environment, PPO: in progress) |
+| `assets/humanoid3d.xml` | Generated MJCF model (do not edit by hand; built by `deepmimic/character.py`) |
+| `configs/` | YAML experiment configs |
+| `scripts/` | Entry points: data setup, checks, training, evaluation |
+| `tests/` | Unit tests |
+| `tools/simtool.py` | Inspect, render and manipulate MuJoCo scenes (debugging) |
+| `docs/` | Paper summary, plan (Serbian) |
+| `third_party/` | Original data (not in git) |
+| `runs/` | Training results (not in git) |
+| `debug/` | Images, videos and trajectories from checks and `simtool` (not in git) |
 
-## Podaci i licence
+## Data and licenses
 
-| Izvor | Šta koristimo | Licenca |
+| Source | What we use | License |
 |---|---|---|
-| [xbpeng/DeepMimic](https://github.com/xbpeng/DeepMimic) | skelet `humanoid3d.txt`, mocap klipovi, PD pojačanja, PPO hiperparametri (referenca) | MIT |
-| [xbpeng/MimicKit](https://github.com/xbpeng/MimicKit) data arhiva | MJCF model DeepMimic humanoida (`assets/humanoid/humanoid.xml`) i mocap klipovi (`motions/humanoid/*.pkl`) | Apache 2.0 (`motions/humanoid/sie` je CC BY-NC, ne koristimo) |
+| [xbpeng/MimicKit](https://github.com/xbpeng/MimicKit) data archive | MJCF model of the DeepMimic humanoid (`assets/humanoid/humanoid.xml`) and motion clips (`motions/humanoid/*.pkl`) | Apache 2.0 (`motions/humanoid/sie` is CC BY-NC, not used) |
+| [xbpeng/DeepMimic](https://github.com/xbpeng/DeepMimic) | original skeleton, clips, PD gains and PPO hyperparameters (reference only) | MIT |
 
-**MimicKit podaci se preuzimaju ručno.** Link je u [MimicKit README-u](https://github.com/xbpeng/MimicKit#installation), korak „Download assets and motion data“. Arhivu `MimicKit_Data.zip` raspakuj tako da postoji `third_party/MimicKit_Data/motions/humanoid/humanoid_backflip.pkl`:
-```bash
-cd ~/deepmimic && unzip -q /mnt/c/Users/<windows-korisnik>/Downloads/MimicKit_Data.zip -d third_party/
-```
-Detaljan pregled sadržaja: `docs/plan.md`, sekcija „MimicKit podaci“.
+Known data quirks (handled or documented):
+- `humanoid_walk.pkl` has NaN in all three neck dofs; the loader replaces them with 0 and warns.
+- Wrap clips do not close perfectly: backflip last vs. first frame differs by 6° (left ankle),
+  run by 22° (right shoulder). This shows up as a small pose jump at the cycle boundary.
+- Reference feet penetrate the floor by up to 2–6 cm in some frames (walk ≈ 1–2 cm throughout).
+- `.pkl`/`.pt` files are pickles and can execute code when loaded; clips are loaded with a
+  restricted unpickler that only allows numpy types.
 
-Brzi pregled backflip klipa (privremena scena i konverzija; trajni put dolazi sa P1/P2):
-```bash
-./run.sh python tools/simtool.py view --model debug/preview_scene.xml --traj debug/backflip_ref.npz
-```
+## Implementation
 
-## Implementacija
+### P1: humanoid model and PD control
 
-### P1 — model humanoida i PD kontrola
-
-| Fajl | Šta radi |
+| File | Purpose |
 |---|---|
-| `deepmimic/character.py` | MimicKit `humanoid.xml` → `assets/humanoid3d.xml`: hinge trojke postaju `ball` zglobovi (prigušenje = kd), motori sa ograničenjem momenta, kp u `<custom>`, pod, svetlo, 600 Hz, `implicitfast`, poza `stand` (keyframe 0). Takođe `actuated_joints()` i `stand_dof()` (raspored 28 dof-ova) |
-| `deepmimic/pd.py` | `PDController`: `set_target(dof28)` jednom po koraku politike, `apply(data)` pre svakog `mj_step` |
-| `deepmimic/rotations.py` | kvaternioni `(w,x,y,z)` i exp-map, vektorizovano |
-| `deepmimic/mjutil.py` | zajedničke pomoćne funkcije (visina tela, imena) |
-| `scripts/check_character.py` | pravi model, proverava strukturu, test stajanja sa i bez PD-a, meri brzinu |
-| `tests/test_rotations.py` | rotacije u poređenju sa MuJoCo funkcijama (`mju_mulQuat`, `mju_subQuat`, ...) |
+| `deepmimic/character.py` | MimicKit `humanoid.xml` → `assets/humanoid3d.xml`: hinge triplets become `ball` joints (damping = kd), motors with torque limits, kp stored in `<custom>`, floor, light, 600 Hz `implicitfast`, 'stand' keyframe. Also `actuated_joints()`, `stand_dof()`, `dof_to_qpos()`, `qpos_to_dof()` |
+| `deepmimic/pd.py` | `PDController`: `set_target(dof28)` once per policy step, `apply(data)` before every `mj_step` |
+| `deepmimic/rotations.py` | quaternions `(w,x,y,z)`, exp-maps, slerp; vectorized |
+| `deepmimic/mjutil.py` | shared MuJoCo helpers |
+| `scripts/check_character.py` | builds the model, checks structure, standing test with/without PD, throughput |
+| `tests/test_rotations.py` | rotations against MuJoCo reference functions |
 
 ```bash
-./run.sh python -m deepmimic.character          # samo (ponovo) napravi assets/humanoid3d.xml
-./run.sh python scripts/check_character.py      # P1 test: struktura, stajanje, brzina
-./run.sh python tests/test_rotations.py         # testovi rotacija
-./run.sh python tools/simtool.py view --model assets/humanoid3d.xml        # fizika bez PD-a: lik pada
-./run.sh python tools/simtool.py view --model assets/humanoid3d.xml --pd   # PD drži 'stand'; Ctrl + desni klik i povlačenje gura telo
-./run.sh python tools/simtool.py render --model assets/humanoid3d.xml --traj debug/stand_pd.npz --ref debug/stand_nopd.npz --out debug/p1.png
+./run.sh python -m deepmimic.character            # (re)build assets/humanoid3d.xml
+./run.sh python scripts/check_character.py        # P1 check
+./run.sh python tests/test_rotations.py           # rotation tests
+./run.sh python tools/simtool.py view --model assets/humanoid3d.xml --pd   # PD holds 'stand'; Ctrl + right-drag pushes a body
 ```
 
-## Alati
+### P2: reference motion
 
-### `tools/simtool.py` — pregled i debug simulacije
-
-| Komanda | Šta radi |
+| File | Purpose |
 |---|---|
-| `./run.sh python tools/simtool.py info --model <xml>` | mase, visina, zglobovi, aktuatori |
-| `./run.sh python tools/simtool.py render --model <xml> --traj <npz> --out debug/x.png` | mreža kadrova (PNG) |
+| `deepmimic/motion.py` | `MotionClip(model, path)`: safe `.pkl` loading, conversion to our qpos, `sample(t)` → `RefState(qpos, qvel, phase, cycle)` (slerp, wrap cycles with root offset, velocity = exact derivative of the interpolation), `kinematics(qpos)` → end effectors, CoM, body poses; `trajectory(seconds, fps)`; `clip_path("backflip")` |
+| `scripts/check_motion.py` | per clip: cycle closure, boundary continuity, qpos/qvel consistency, floor penetration; exports `debug/<clip>_ref.npz` |
+
+```bash
+./run.sh python scripts/check_motion.py backflip walk run
+./run.sh python tools/simtool.py view --model assets/humanoid3d.xml --traj debug/backflip_ref.npz
+./run.sh python tools/simtool.py render --model assets/humanoid3d.xml --traj debug/backflip_ref.npz --video --out debug/backflip.mp4
+```
+
+## Tools
+
+### `tools/simtool.py`: inspect and debug simulations
+
+| Command | What it does |
+|---|---|
+| `./run.sh python tools/simtool.py info --model <xml>` | masses, height, joints, actuators |
+| `./run.sh python tools/simtool.py render --model <xml> --traj <npz> --out debug/x.png` | frame grid (PNG) |
 | `./run.sh python tools/simtool.py render --model <xml> --traj <npz> --video --out debug/x.mp4` | video |
-| `./run.sh python tools/simtool.py render ... --ref <npz>` | simulacija levo, referenca desno |
-| `./run.sh python tools/simtool.py scene --model <xml> --hold --seconds 2 --out debug/s.npz` | simulacija iz zadatog stanja; `--set zglob=v`, `--push telo:fx,fy,fz:t0:dt`, `--lift h` |
-| `./run.sh python tools/simtool.py view --model <xml> [--traj <npz>]` | interaktivni prozor; bez `--traj` radi fizika (`Space` pauza, `Ctrl` + desni klik i povlačenje gura telo) |
+| `./run.sh python tools/simtool.py render ... --ref <npz>` | simulation on the left, reference on the right |
+| `./run.sh python tools/simtool.py scene --model <xml> --seconds 2 --out debug/s.npz` | simulate from a given state; `--set joint=v`, `--push body:fx,fy,fz:t0:dt`, `--lift h`, `--hold` (position actuators only) |
+| `./run.sh python tools/simtool.py view --model <xml> [--traj <npz> \| --pd]` | interactive window; physics (`Space` pauses, `Ctrl` + right-drag pushes), trajectory playback, or PD holding 'stand' |
 
-Trajektorija (`.npz`) sadrži `qpos (T, nq)`, opciono `qvel (T, nv)` i `fps`.
+A trajectory (`.npz`) holds `qpos (T, nq)`, optional `qvel (T, nv)` and `fps`.
+Models with a keyframe start from keyframe 0.
 
 ## Status
 
-| Paket | Stanje |
+| Package | State |
 |---|---|
-| Okruženje, podaci, debug alati | ✅ |
-| MimicKit podaci preuzeti i analizirani; D0 i D1 (a) doneti | ✅ |
-| P1 model humanoida (MimicKit XML → `ball` zglobovi + PD) | ✅ stoji uz PD 3 s, oko 1050 koraka politike/s po procesu |
-| P2 mocap | ⏳ sledeće |
-| P3 nagrada i stanje | — |
-| P4 okruženje | — |
+| Environment, data, debug tools | ✅ |
+| MimicKit data downloaded and analyzed; decisions D0 and D1 (a) | ✅ |
+| P1 humanoid model (`ball` joints + PD) | ✅ stands under PD; ~1050 policy steps/s per process |
+| P2 reference motion | ✅ backflip/walk/run sampled, cycles continuous, qpos/qvel consistent |
+| P3 reward and observation | ⏳ next |
+| P4 environment | — |
 | P5 PPO | — |
-| P6 treniranje (walk → backflip) | — |
-| P7 evaluacija, poster | — |
+| P6 training (walk → backflip) | — |
+| P7 evaluation, poster | — |

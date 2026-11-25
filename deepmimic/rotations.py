@@ -1,4 +1,4 @@
-"""Kvaternioni (w, x, y, z) i exp-map (rotacioni vektor), vektorizovano po poslednjoj osi."""
+"""Quaternions (w, x, y, z) and exp-maps (rotation vectors), vectorized over the last axis."""
 import numpy as np
 
 _EPS = 1e-9
@@ -35,7 +35,7 @@ def quat_from_expmap(v):
 
 
 def quat_to_expmap(q):
-    """Najkraća rotacija: kvaternion se prvo prebacuje na w >= 0, pa je ugao u [0, π]."""
+    """Shortest rotation: the quaternion is flipped to w >= 0 first, so the angle is in [0, π]."""
     q = np.where(q[..., :1] < 0, -q, q)
     w = np.clip(q[..., :1], -1.0, 1.0)
     xyz = q[..., 1:]
@@ -46,7 +46,7 @@ def quat_to_expmap(q):
 
 
 def quat_angle(q):
-    """Ugao rotacije u [0, π]; za razliku q1 ⊖ q2 iz rada: quat_angle(quat_mul(quat_conj(q2), q1))."""
+    """Rotation angle in [0, π]; the paper's q1 ⊖ q2 is quat_angle(quat_mul(quat_conj(q2), q1))."""
     w = np.abs(np.clip(q[..., 0], -1.0, 1.0))
     return 2.0 * np.arccos(w)
 
@@ -54,3 +54,20 @@ def quat_angle(q):
 def quat_rotate(q, v):
     qv = np.concatenate([np.zeros(v.shape[:-1] + (1,)), v], axis=-1)
     return quat_mul(quat_mul(q, qv), quat_conj(q))[..., 1:]
+
+
+def quat_slerp(a, b, t):
+    """Spherical interpolation along the shorter arc; t broadcasts against the leading axes."""
+    t = np.asarray(t, dtype=np.float64)[..., None]
+    b = np.where(np.sum(a * b, axis=-1, keepdims=True) < 0, -b, b)
+    delta = quat_to_expmap(quat_mul(quat_conj(a), b))
+    return quat_mul(a, quat_from_expmap(delta * t))
+
+
+def quat_make_continuous(q):
+    """Flip signs along axis 0 so consecutive quaternions lie in the same hemisphere."""
+    q = np.array(q, dtype=np.float64)
+    for i in range(1, len(q)):
+        flip = np.sum(q[i] * q[i - 1], axis=-1, keepdims=True) < 0
+        q[i] = np.where(flip, -q[i], q[i])
+    return q

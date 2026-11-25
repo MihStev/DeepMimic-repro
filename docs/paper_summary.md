@@ -104,4 +104,5 @@ repoa*).
 | Skelet iz `humanoid3d.txt`, 45 kg | MimicKit `humanoid.xml` (isti skelet, mase iz gustine), **50.05 kg**, 1.61 m | Gotov MJCF od autora (D0) |
 | Opsezi sfernih zglobova | `ball` zglobovi bez ograničenja opsega (kolena i laktovi zadržavaju opseg) | MuJoCo `ball` ima samo konusni limit; za imitaciju nije kritično |
 | Kontakt: Bullet | MuJoCo, pod `condim=3`, trenje 1.0 | |
+| Brzine reference iz konačnih razlika | Brzina reference = tačan izvod interpolirane putanje (konstantna po intervalu kadrova, `mj_differentiatePos`) | qpos i qvel reference su međusobno konzistentni (bitno za RSI); centralne razlike pri 16 fps su odstupale i do 50% |
 | TensorFlow 1, MPI | PyTorch, vektorizovana okruženja | |

@@ -1,4 +1,4 @@
-"""P1 test: pravi assets/humanoid3d.xml, proverava strukturu, simulira stajanje sa i bez PD-a, meri brzinu."""
+"""P1 check: builds assets/humanoid3d.xml, validates its structure, simulates standing with and without PD, measures speed."""
 import argparse
 import time
 
@@ -43,12 +43,12 @@ def simulate(model, pd, seconds, use_pd):
 
 def report(name, model, data, traj, max_err, tilt):
     z = traj[:, 2]
-    print(f"\n[{name}] visina karlice: start={z[0]:.3f} min={z.min():.3f} kraj={z[-1]:.3f} m | "
-          f"nagib karlice na kraju={tilt:.1f}° | max greška zglobova={np.degrees(max_err):.1f}°")
-    print(f"  kontakti na kraju: {contact_bodies(model, data)}")
+    print(f"\n[{name}] pelvis height: start={z[0]:.3f} min={z.min():.3f} end={z[-1]:.3f} m | "
+          f"pelvis tilt at end={tilt:.1f}° | max joint error={np.degrees(max_err):.1f}°")
+    print(f"  contacts at the end: {contact_bodies(model, data)}")
     warns = [mujoco.mjtWarning(i).name for i, w in enumerate(data.warning) if w.number]
     if warns:
-        print(f"  UPOZORENJA: {warns}")
+        print(f"  WARNINGS: {warns}")
 
 
 def benchmark(model, pd, steps=6000):
@@ -60,8 +60,8 @@ def benchmark(model, pd, steps=6000):
         mujoco.mj_step(model, data)
     dt = time.perf_counter() - t
     substeps = round(1.0 / (FPS * model.opt.timestep))
-    print(f"\n[brzina] {steps / dt:,.0f} sim koraka/s sa PD-om → ~{steps / dt / substeps:,.0f} koraka politike/s po procesu"
-          f" ({substeps} substep-ova po koraku politike)")
+    print(f"\n[speed] {steps / dt:,.0f} sim steps/s with PD → ~{steps / dt / substeps:,.0f} policy steps/s per process"
+          f" ({substeps} substeps per policy step)")
 
 
 def main():
@@ -79,23 +79,23 @@ def main():
     n_ball = sum(j.kind == "ball" for j in pd.joints)
 
     print(f"model: {path}")
-    print(f"nq={model.nq} nv={model.nv} nu={model.nu} | zglobova sa PD: {len(pd.joints)} ({n_ball} ball, "
-          f"{len(pd.joints) - n_ball} hinge) | dof akcije={pd.num_dof}")
-    print(f"masa={model.body_mass.sum():.2f} kg | visina u 'stand' pozi={zmax - zmin:.3f} m (dno={zmin:.4f}) | "
+    print(f"nq={model.nq} nv={model.nv} nu={model.nu} | PD joints: {len(pd.joints)} ({n_ball} ball, "
+          f"{len(pd.joints) - n_ball} hinge) | action dofs={pd.num_dof}")
+    print(f"mass={model.body_mass.sum():.2f} kg | height in 'stand'={zmax - zmin:.3f} m (bottom={zmin:.4f}) | "
           f"dt={model.opt.timestep:.6f} s ({1 / model.opt.timestep:.0f} Hz)")
-    print(f"kontakti u 'stand' pozi: {contact_bodies(model, data)}")
-    checks = {"nu == 28": model.nu == 28, "dof akcije == 28": pd.num_dof == 28, "8 ball zglobova": n_ball == 8,
-              "stopala na podu": abs(zmin) < 1e-3}
+    print(f"contacts in 'stand': {contact_bodies(model, data)}")
+    checks = {"nu == 28": model.nu == 28, "action dofs == 28": pd.num_dof == 28, "8 ball joints": n_ball == 8,
+              "feet on the floor": abs(zmin) < 1e-3}
     for name, ok in checks.items():
-        print(f"  [{'OK' if ok else 'GREŠKA'}] {name}")
+        print(f"  [{'OK' if ok else 'FAIL'}] {name}")
 
-    for name, use_pd in (("PD drži 'stand'", True), ("bez PD-a", False)):
+    for name, use_pd in (("PD holds 'stand'", True), ("no PD", False)):
         pd.set_target(character.stand_dof(pd.joints))
         d, traj, max_err, tilt = simulate(model, pd, args.seconds, use_pd)
         report(name, model, d, traj, max_err, tilt)
         out = f"debug/stand_{'pd' if use_pd else 'nopd'}.npz"
         np.savez(out, qpos=traj, fps=float(FPS))
-        print(f"  trajektorija: {out}")
+        print(f"  trajectory: {out}")
 
     pd.set_target(character.stand_dof(pd.joints))
     benchmark(model, pd)
