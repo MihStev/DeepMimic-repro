@@ -97,18 +97,33 @@ Known data quirks (handled or documented):
 ./run.sh python tools/simtool.py render --model assets/humanoid3d.xml --traj debug/backflip_ref.npz --video --out debug/backflip.mp4
 ```
 
-### P3: imitation reward (in progress, written by us)
+### P3–P5: reward, observation, environment, PPO
 
 | File | Purpose |
 |---|---|
-| `deepmimic/reward.py` | `ImitationReward(model, config)`: pose, velocity, end effector, CoM and root terms. Presets `PAPER` (Eq. 5-9 of the paper) and `ORIGINAL` (`SceneImitate.cpp` of the original code); comparison in `docs/plan.md` |
+| `deepmimic/reward.py` | `ImitationReward(model, config)`: pose, velocity, end effector, CoM and root terms. Presets `PAPER` (Eq. 5-9 of the paper) and `ORIGINAL` (`SceneImitate.cpp` of the original code, used for training); comparison in `docs/plan.md` |
+| `deepmimic/obs.py` | `ObservationBuilder`: the original state (227 numbers) in the root's heading frame |
+| `deepmimic/env.py` | `DeepMimicEnv(EnvConfig)`: gymnasium env; RSI, 20 PD substeps (600 Hz, policy 30 Hz), ET on floor contact of any body except the feet, normalized actions in [-1, 1] |
+| `deepmimic/ppo.py` | `PPO`: fixed σ = 0.05, actor/critic MLP 1024-512, GAE(λ), clipped objective, running observation normalization, Adam |
 | `deepmimic/motion.py` | `KinematicsProbe(model)(data)` → `Kinematics` (end effectors, CoM, CoM velocity) for simulated states |
-| `tests/test_reward.py` | acceptance tests: identity gives 1, single-joint errors, world vs. heading frame, speed |
-| `tests/test_kinematics.py` | CoM velocity against finite differences, end effector layout |
+| `scripts/train.py` | training with `AsyncVectorEnv`; writes `runs/<name>-<time>/` (config, git state, tensorboard, checkpoints) |
+| `scripts/eval.py` | NR, falls, time to fall; records a rollout next to the reference for `simtool render` |
+| `configs/walk.yaml`, `configs/backflip.yaml` | experiment configs (every parameter is here) |
+| `tests/test_reward.py`, `test_env.py`, `test_ppo.py`, `test_kinematics.py` | acceptance tests |
 
 ```bash
-./run.sh python tests/test_reward.py       # OK / TODO / FAIL per test
-./run.sh python tests/test_kinematics.py
+./run.sh python tests/test_reward.py && ./run.sh python tests/test_env.py && ./run.sh python tests/test_ppo.py
+
+# training (always in tmux; ~3.2k samples/s on 8 cores, ~12M samples per hour)
+tmux new -s backflip "cd ~/deepmimic && ./run.sh python -W ignore scripts/train.py --config configs/backflip.yaml 2>&1 | tee runs/backflip.log"
+tmux attach -t backflip          # watch; detach with Ctrl+b then d
+tail -f runs/backflip.log        # or just follow the log
+./run.sh tensorboard --logdir runs   # http://localhost:6006
+./run.sh python scripts/train.py --config configs/backflip.yaml --resume runs/<run>/checkpoints/latest.pt
+
+# evaluation and video (sim left, reference right)
+./run.sh python scripts/eval.py --run runs/<run> --episodes 16 --seconds 10
+./run.sh python tools/simtool.py render --model assets/humanoid3d.xml --traj debug/<run>_sim.npz --ref debug/<run>_ref.npz --video --out debug/<run>.mp4
 ```
 
 ## Tools
@@ -135,8 +150,8 @@ Models with a keyframe start from keyframe 0.
 | MimicKit data downloaded and analyzed; decisions D0 and D1 (a) | ✅ |
 | P1 humanoid model (`ball` joints + PD) | ✅ stands under PD; ~1050 policy steps/s per process |
 | P2 reference motion | ✅ backflip/walk/run sampled, cycles continuous, qpos/qvel consistent |
-| P3 reward and observation | ⏳ `reward.py` done (13/13 tests, written by Claude at the user's request); `obs.py` still open |
-| P4 environment | — |
-| P5 PPO | — |
-| P6 training (walk → backflip) | — |
+| P3 reward and observation | ✅ 13/13 reward tests; observation invariant to floor translation and heading |
+| P4 environment | ✅ 11/11 tests; ~845 policy steps/s per process; reference actions alone track walk ~0.9 s |
+| P5 PPO | ✅ 4/4 tests (GAE against a naive implementation, normalizer, log-probability, update direction) |
+| P6 training (walk → backflip) | ⏳ backflip run started 1 Dec 23:35 (`configs/backflip.yaml`) |
 | P7 evaluation, poster | — |

@@ -82,9 +82,13 @@ i MimicKit `mimickit/envs/deepmimic_env.py` + `data/envs/deepmimic_humanoid_env.
 Posledica: u radu skala 2 deluje na **zbir** grešaka 13 zglobova, a u kodu na **ponderisani prosek**
 (zbir težina 1). Bukvalno prepisan rad je oko 13 puta stroži po pozi. Rezultati iz rada potiču iz koda.
 
-**ET:** u originalu je pad samo kontakt tla sa telima koja imaju `EnableFallContact`: **root (karlica),
-chest (torzo), neck (glava)** (`humanoid3d.txt`). To je i formulacija rada („torso or head“). Kontakt
-šaka, laktova ili kolena nije pad. MimicKit je stroži: pad je kontakt bilo kog tela osim stopala.
+**ET:** `humanoid3d.txt` ima `EnableFallContact` samo za karlicu, torzo i glavu (kao u radu), ali
+`args` za backflip i walk to pregazi sa `--fall_contact_bodies 0 1 2 3 4 6 7 8 9 10 12 13 14`: pad je
+kontakt tla sa **bilo kojim telom osim stopala**. Isto radi MimicKit.
+
+**PPO u originalu** (`data/agents/ct_agent_humanoid_ppo.txt`): SGD sa momentumom (actor 2e-6, critic 5e-4),
+batch 4096, minibatch 256, 1 epoha, normalizator stanja zamrznut posle 1M uzoraka, `ExpParams Rate`
+1 → 0.2 tokom 64M (deo koraka sa srednjom akcijom), a u `args`: dužina epizode kao kurikulum 0.5 s → 20 s tokom 32M.
 
 **Stanje (original):** visina korena iznad tla (1), pa za svako od 15 tela: pozicija (3) relativno u
 odnosu na koren u heading okviru i rotacija u heading okviru kao **normal + tangent (6)**, a ne kao
@@ -100,10 +104,10 @@ Heading je yaw x-ose korena; pri saltu je singularan (x-osa prolazi kroz vertika
 | D2 | Akcija | 28 brojeva: exp-map cilj po sfernom zglobu (3) + ugao po kolenu/laktu (1), kao MimicKit | axis-angle (36D) kao u radu | Ista informacija, bez redundantne 4. komponente; odstupanje se upisuje u izveštaj |
 | D3 | Konverzija Y-up → Z-up | uz D0 nije potrebna (MimicKit podaci su već Z-up); ako se koriste originalni `.txt`: `p → (x, −z, y)`, `q(w,x,y,z) → (w, x, −z, y)` + retargeting ramena | | |
 | D4 | Backflip ciklus | ciklično kao u originalu (`wrap`): epizoda 20 s, koren se pomera za razliku između početka i kraja klipa | jedan ciklus po epizodi | Original trenira ponavljane salte |
-| D5 | Optimizator | Adam (actor 1e-4, critic 3e-4) | SGD kao u originalu | Adam je robusniji uz malo podešavanja; vremena za podešavanje nemamo |
+| D5 | Optimizator | ✅ **DONETO (1. 12.):** Adam, actor 2e-5, critic 2e-4, 2 epohe, minibatch 512 (kao Isaac AMP sa fiksnom σ) | SGD kao u originalu | Adam je robusniji uz malo podešavanja; KL ≈ 0.015, clip ≈ 0.18 na početku |
 | D6 | Paralelizam | `gymnasium.vector.AsyncVectorEnv`, 14–16 procesa | MJX na GPU-u | Prvo izmeriti propusnost; MJX samo ako je < 2k koraka/s |
-| D8 | Varijanta nagrade | `reward.preset` u config-u, oba preseta postoje (`PAPER`, `ORIGINAL`); **predlog: glavni run sa `original`** (kod koji je dao rezultate iz rada), a `paper` kao ablacija ako ostane vremena | samo rad | Bukvalni rad je oko 13× stroži po pozi i bez root člana; rizik da backflip ne krene |
-| D9 | Tela za ET | **predlog: karlica, torzo, glava** (original i rad) | sve osim stopala (MimicKit) | Verno radu; strože pravilo se može probati ako lik nauči da „puzi“ |
+| D8 | Varijanta nagrade | ✅ **DONETO (1. 12.): `reward: original`** u config-u; `paper` ostaje kao ablacija | samo rad | Bukvalni rad je oko 13× stroži po pozi i bez root člana; rezultati iz rada potiču iz koda |
+| D9 | Tela za ET | ✅ **DONETO (1. 12.): sva tela osim stopala** (`et_exclude_bodies`) | karlica, torzo, glava | Originalni `args/train_humanoid3d_{backflip,walk}_args.txt`: `--fall_contact_bodies` = svi zglobovi osim skočnih (stopala). Raniji predlog je bio pogrešan: `EnableFallContact` iz `humanoid3d.txt` se tim argumentom pregazi |
 | D7 | Redosled veština | **walk prvo** (kratko treniranje kao test celog lanca), pa backflip | odmah backflip | Ako walk ne uči, greška je u lancu, a ne u težini zadatka. Isti kod, samo drugi config. |
 
 ## Radni paketi (redom, svaki ima test koji mora da prođe)
@@ -149,6 +153,11 @@ Heading je yaw x-ose korena; pri saltu je singularan (x-osa prolazi kroz vertika
 | P1 model, P2 mocap, P3 nagrada i stanje, P4 okruženje | P5 PPO (testira se na Hopper-u nezavisno od A), `train.py`, logovanje, P7 eval |
 
 Spajaju se na P4 → P6, preko Gymnasium interfejsa iz CLAUDE.md.
+
+**Izmena (1. 12.), zbog roka:** korisnik je izabrao „brzi režim“ (b): Claude piše `obs.py`, `env.py`,
+PPO i skripte uz testove i objašnjava svaku celinu; korisnik pregleda. `reward.py` je već bio gotov.
+Propusnost na Ryzen 7 7700 (8 jezgara): ~4.3k koraka okruženja/s sa 16 procesa, ~3.2k uzoraka/s sa
+PPO-om, tj. ~12M/h; 70M ≈ 6 h. Ograničenje je Python režija po koraku (PD 20× po koraku), ne broj procesa.
 
 **Odluka (25. 11.):** P3–P5 (nagradu, stanje, okruženje i PPO) pišu korisnik i partner, a
 Claude je supervizor: daje specifikaciju i testove prihvatanja unapred, pregleda kod i
