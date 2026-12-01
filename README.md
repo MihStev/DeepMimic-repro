@@ -135,7 +135,7 @@ Models with a keyframe start from keyframe 0.
 | MimicKit data downloaded and analyzed; decisions D0 and D1 (a) | ✅ |
 | P1 humanoid model (`ball` joints + PD) | ✅ stands under PD; ~1050 policy steps/s per process |
 | P2 reference motion | ✅ backflip/walk/run sampled, cycles continuous, qpos/qvel consistent |
-| P3 reward and observation | ⏳ reward skeleton + tests ready; implementation in progress |
+| P3 reward and observation | ⏳ `reward.py` done (13/13 tests, written by Claude at the user's request); `obs.py` still open |
 | P4 environment | — |
 | P5 PPO | — |
 | P6 training (walk → backflip) | — |
