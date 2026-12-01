@@ -119,6 +119,11 @@ tmux new -s backflip "cd ~/deepmimic && ./run.sh python -W ignore scripts/train.
 tmux attach -t backflip          # watch; detach with Ctrl+b then d
 tail -f runs/backflip.log        # or just follow the log
 ./run.sh tensorboard --logdir runs   # http://localhost:6006
+
+# Weights & Biases: stream a run's tensorboard scalars live (separate process, training untouched)
+./run.sh wandb login                 # once; paste your own API key from https://wandb.ai/authorize
+tmux new -d -s wandb "cd ~/deepmimic && ./run.sh python -W ignore tools/wandb_sync.py --run runs/<run>"
+./run.sh python tools/wandb_sync.py --run runs/<run> --once   # one-off sync, e.g. after training
 ./run.sh python scripts/train.py --config configs/backflip.yaml --resume runs/<run>/checkpoints/latest.pt
 
 # evaluation and video (sim left, reference right)

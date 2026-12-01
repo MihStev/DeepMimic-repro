@@ -6,3 +6,4 @@ third_party/
 runs/
 debug/
 *.mp4
+wandb/

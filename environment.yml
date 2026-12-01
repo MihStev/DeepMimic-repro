@@ -13,6 +13,7 @@ dependencies:
       - scipy==1.17.1
       - matplotlib==3.11.2
       - tensorboard==2.21.0
+      - wandb==0.31.2
       - imageio==2.38.1
       - imageio-ffmpeg
       - pyyaml
