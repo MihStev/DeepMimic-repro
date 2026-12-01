@@ -125,8 +125,8 @@ class MotionClip:
             self.cycle_offset[:2] = self.frame_qpos[-1, :2] - self.frame_qpos[0, :2]
         self.interval_qvel = self._interval_velocities()
 
-        self._ball = [(j.qposadr, j.dofadr) for j in self.joints if j.kind == "ball"]
-        self._hinge = [(j.qposadr, j.dofadr) for j in self.joints if j.kind == "hinge"]
+        self._quat_idx = np.array([np.arange(3, 7)] + [np.arange(j.qposadr, j.qposadr + 4)
+                                                       for j in self.joints if j.kind == "ball"])
         self._data = mujoco.MjData(model)
         self._probe = KinematicsProbe(model)
 
@@ -153,10 +153,7 @@ class MotionClip:
         q0, q1 = self.frame_qpos[i0], self.frame_qpos[i0 + 1]
         qpos = (1.0 - alpha) * q0 + alpha * q1
         qpos[:3] += cycle * self.cycle_offset
-        qpos[3:7] = quat_slerp(q0[3:7], q1[3:7], alpha)
-        for qadr, _ in self._ball:
-            sl = slice(qadr, qadr + 4)
-            qpos[sl] = quat_slerp(q0[sl], q1[sl], alpha)
+        qpos[self._quat_idx] = quat_slerp(q0[self._quat_idx], q1[self._quat_idx], alpha)
         qvel = self.interval_qvel[i0].copy()
         return RefState(qpos=qpos, qvel=qvel, phase=local / self.duration, cycle=cycle)
 

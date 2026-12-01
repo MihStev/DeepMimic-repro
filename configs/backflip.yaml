@@ -1,0 +1,32 @@
+# Main run. The paper reports NR 0.729 after 72M samples for the backflip.
+seed: 0
+total_samples: 100e6
+checkpoint_every: 200
+
+env:
+  clip: backflip
+  reward: original
+  rsi: true
+  early_termination: true
+  et_exclude_bodies: [right_foot, left_foot]
+  episode_seconds: 20.0
+  policy_freq: 30
+  kp_scale: 1.0
+
+ppo:
+  num_envs: 16
+  steps_per_env: 256
+  gamma: 0.95
+  lam: 0.95
+  clip_ratio: 0.2
+  adv_clip: 4.0
+  epochs: 2
+  minibatch_size: 512
+  actor_lr: 2.0e-5
+  critic_lr: 2.0e-4
+  action_std: 0.05
+  hidden: [1024, 512]
+  init_output_scale: 0.01
+  action_bound_weight: 10.0
+  max_grad_norm: 1.0
+  normalizer_samples: 1000000

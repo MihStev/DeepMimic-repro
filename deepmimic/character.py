@@ -36,6 +36,8 @@ class JointSpec:
     kd: float
     torque_limit: float
     armature: float
+    lower: tuple
+    upper: tuple
 
 
 @dataclass(frozen=True)
@@ -68,6 +70,8 @@ def _convert_joints(body):
     kp, kd = float(first.get("stiffness")), float(first.get("damping"))
     armature = float(first.get("armature", 0.0))
     torque_limit = float(first.get("actuatorfrcrange").split()[1])
+    ranges = [tuple(float(x) for x in j.get("range").split()) for j in joints]
+    lower, upper = tuple(r[0] for r in ranges), tuple(r[1] for r in ranges)
 
     if len(joints) == 3:
         names = [j.get("name") for j in joints]
@@ -80,12 +84,12 @@ def _convert_joints(body):
         ball = ET.Element("joint", {"name": base, "type": "ball", "limited": "false",
                                     "damping": _fmt(kd), "armature": _fmt(armature)})
         body.insert(index, ball)
-        return JointSpec(base, "ball", kp, kd, torque_limit, armature)
+        return JointSpec(base, "ball", kp, kd, torque_limit, armature, lower, upper)
 
     if len(joints) == 1:
         for key in ("stiffness", "actuatorfrcrange"):
             first.attrib.pop(key, None)
-        return JointSpec(first.get("name"), "hinge", kp, kd, torque_limit, armature)
+        return JointSpec(first.get("name"), "hinge", kp, kd, torque_limit, armature, lower, upper)
 
     raise ValueError(f"{body.get('name')}: {len(joints)} joints per body are not supported")
 
@@ -123,6 +127,8 @@ def _add_actuators(root, specs):
                 "forcelimited": "true", "forcerange": f"{-s.torque_limit:g} {s.torque_limit:g}",
             })
         ET.SubElement(custom, "numeric", {"name": f"kp/{s.name}", "data": _fmt(s.kp)})
+        ET.SubElement(custom, "numeric", {"name": f"range/{s.name}",
+                                          "data": " ".join(_fmt(x) for x in s.lower + s.upper)})
 
 
 def actuated_joints(model):
@@ -140,6 +146,16 @@ def actuated_joints(model):
                                     acts, slice(offset, offset + ndof), kp))
         offset += ndof
     return joints
+
+
+def action_bounds(model, joints):
+    """(low, high), each (28,): per-component limits of the PD targets, taken from the source model's
+    hinge ranges (an exp-map component is bounded by the range of the hinge about the same axis)."""
+    low, high = np.zeros(sum(j.ndof for j in joints)), np.zeros(sum(j.ndof for j in joints))
+    for j in joints:
+        data = model.numeric(f"range/{j.name}").data
+        low[j.dof_slice], high[j.dof_slice] = data[:j.ndof], data[j.ndof:]
+    return low, high
 
 
 def stand_dof(joints):

@@ -114,17 +114,29 @@
   </actuator>
   <custom>
     <numeric name="kp/abdomen" data="1000" />
+    <numeric name="range/abdomen" data="-1.0472 -1.0472 -1.2217 1.0472 1.5708 1.2217" />
     <numeric name="kp/neck" data="100" />
+    <numeric name="range/neck" data="-0.8727 -0.6981 -0.7854 0.8727 1.0472 0.7854" />
     <numeric name="kp/right_shoulder" data="400" />
+    <numeric name="range/right_shoulder" data="-1.9199 -1.5708 -1.0472 2.4435 1.5708 2.7925" />
     <numeric name="kp/right_elbow" data="300" />
+    <numeric name="range/right_elbow" data="0 2.7925" />
     <numeric name="kp/left_shoulder" data="400" />
+    <numeric name="range/left_shoulder" data="-2.4435 -1.5708 -2.7925 1.9199 1.5708 1.0472" />
     <numeric name="kp/left_elbow" data="300" />
+    <numeric name="range/left_elbow" data="-2.7925 0" />
     <numeric name="kp/right_hip" data="500" />
+    <numeric name="range/right_hip" data="-1.0472 -2.4435 -1.0472 0.5236 1.0472 1.0472" />
     <numeric name="kp/right_knee" data="500" />
+    <numeric name="range/right_knee" data="0 2.7925" />
     <numeric name="kp/right_ankle" data="400" />
+    <numeric name="range/right_ankle" data="-0.5236 -0.9599 -0.6981 0.5236 0.9599 0.6981" />
     <numeric name="kp/left_hip" data="500" />
+    <numeric name="range/left_hip" data="-0.5236 -2.4435 -1.0472 1.0472 1.0472 1.0472" />
     <numeric name="kp/left_knee" data="500" />
+    <numeric name="range/left_knee" data="0 2.7925" />
     <numeric name="kp/left_ankle" data="400" />
+    <numeric name="range/left_ankle" data="-0.5236 -0.9599 -0.6981 0.5236 0.9599 0.6981" />
   </custom>
   <keyframe>
     <key name="stand" qpos="0 0 0.881416 1 0 0 0 1 0 0 0 1 0 0 0 0.707105 0.707108 0 0 0 0.707105 -0.707108 0 0 0 1 0 0 0 0 1 0 0 0 1 0 0 0 0 1 0 0 0" />
