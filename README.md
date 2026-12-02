@@ -135,6 +135,9 @@ tmux new -s backflip_cur "cd ~/deepmimic && ./run.sh python -W ignore scripts/tr
 # curriculum + adaptive actor lr (KL target 0.01): current backflip run
 tmux new -d -s backflip_kl "cd ~/deepmimic && ./run.sh python -W ignore scripts/train.py --config configs/backflip_adaptive.yaml 2>&1 | tee runs/backflip_kl.log"
 
+# poster figure: root pitch and height of rollouts vs. the reference (npz files from eval.py)
+./run.sh python scripts/plot_flip.py --ref debug/<run>_ref.npz --traj "run 2=debug/<run>_sim.npz" --out debug/poster/flip_pitch_height.png
+
 # evaluation and video (sim left, reference right)
 ./run.sh python scripts/eval.py --run runs/<run> --episodes 16 --seconds 10
 ./run.sh python tools/simtool.py render --model assets/humanoid3d.xml --traj debug/<run>_sim.npz --ref debug/<run>_ref.npz --video --out debug/<run>.mp4
