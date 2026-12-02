@@ -6,6 +6,9 @@ step:  normalized action a ∈ [-1, 1]^28 -> PD targets mid + half·a (half-rang
        20 PD substeps at 600 Hz (policy at 30 Hz), then reward against the reference at the new time.
        Early termination: floor contact of any body except the feet (original --fall_contact_bodies);
        the reward of the terminating step is 0, as in cSceneImitate::CalcReward.
+       At every new cycle of the reference its root is moved horizontally onto the character's root
+       (original --sync_char_root_pos, cSceneImitate::SyncKinCharNewCycle); otherwise the drift of
+       the character accumulates, the root reward goes to 0 and returns depend on unobserved drift.
 """
 from dataclasses import asdict, dataclass, fields
 
@@ -34,6 +37,7 @@ class EnvConfig:
     episode_seconds: float = 20.0
     policy_freq: int = 30
     kp_scale: float = 1.0
+    sync_root_pos: bool = True
 
     @classmethod
     def from_dict(cls, d):
@@ -81,6 +85,23 @@ class DeepMimicEnv(gym.Env):
         self.fall_geom = np.array([int(b) not in safe for b in self.model.geom_bodyid])
         self.time = 0.0
         self.steps = 0
+        self.ref_shift = np.zeros(2)
+        self._ref_cycle = 0
+
+    def reference(self, t):
+        """Reference state at time t, shifted by the current root sync offset."""
+        ref = self.clip.sample(t)
+        ref.qpos[:2] += self.ref_shift
+        return ref
+
+    def _advance_reference(self):
+        """Reference at the current time; on a new cycle its root is first synced to the character's root."""
+        ref = self.clip.sample(self.time)
+        if self.config.sync_root_pos and ref.cycle != self._ref_cycle:
+            self.ref_shift = self.data.qpos[:2] - ref.qpos[:2]
+        self._ref_cycle = ref.cycle
+        ref.qpos[:2] += self.ref_shift
+        return ref
 
     def set_episode_seconds(self, seconds):
         """Time limit (truncation); applies to the running episode too. Used by the episode curriculum."""
@@ -134,6 +155,8 @@ class DeepMimicEnv(gym.Env):
         self._lift_out_of_floor()
         self.pd.set_target(qpos_to_dof(self.joints, ref.qpos))
         self.time, self.steps = t0, 0
+        self.ref_shift = np.zeros(2)
+        self._ref_cycle = ref.cycle
         self.probe(self.data)
         return self.obs_builder(self.data, ref.phase), {"phase": ref.phase, "time": t0}
 
@@ -148,7 +171,7 @@ class DeepMimicEnv(gym.Env):
         self.time += self.dt
         self.steps += 1
 
-        ref = self.clip.sample(self.time)
+        ref = self._advance_reference()
         kin = self.probe(self.data)
         ref_kin = self.clip.kinematics(ref.qpos, ref.qvel)
         terms = self.reward_fn(self.data.qpos, self.data.qvel, kin, ref, ref_kin)

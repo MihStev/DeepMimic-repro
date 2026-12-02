@@ -13,6 +13,7 @@ env:
   episode_seconds: 20.0
   policy_freq: 30
   kp_scale: 1.0
+  sync_root_pos: true
 
 ppo:
   num_envs: 16

@@ -124,6 +124,17 @@ zglobova, sastav `root_err`, `com_err`) i poklapa se, pa se ne menja. Preostala 
 KL po ažuriranju 0.03–0.05 i clip_frac ~0.35 su veliki (uobičajeno je KL ≈ 0.01). Hipoteza: veliki koraci
 brzo zaključavaju sigurnu strategiju. → Run 3: adaptivni actor lr (D5).
 
+**Sinhronizacija korena reference (2. 12. 15:40), nađeno preko critic loss-a:** u runu 2 critic loss je rastao
+sa dužinom epizode (0.03 → 0.4–0.55), a `r_root` je padao sa 0.77 na 0.10. Original na početku svakog
+ciklusa pomera horizontalnu poziciju korena referentnog lika na poziciju simuliranog lika
+(`--sync_char_root_pos true`, `cSceneImitate::SyncKinCharNewCycle`; rotacija se ne sinhronizuje). Mi to
+nismo radili, pa je lik za 10 s odlutao ~1 m od reference: `exp(−5·root_pos_err)` → 0.07, nestaje i član
+za rotaciju korena (najjači podsticaj za salto). Pošto stanje ne sadrži apsolutnu poziciju, povrat je zavisio
+od nevidljivog odstupanja, pa kritičar nije mogao da ga nauči. Popravka: `env.py` (`sync_root_pos`,
+podrazumevano uključeno, `reference(t)` vraća pomerenu referencu), test `test_reference_root_syncs_on_new_cycle`.
+Run 3 bez ove popravke je ugašen na 10.5M (`runs/backflip_adaptive-20261202-142722_nosync`); novi run 3
+koristi i adaptivni lr i sinhronizaciju.
+
 **Stanje (original):** visina korena iznad tla (1), pa za svako od 15 tela: pozicija (3) relativno u
 odnosu na koren u heading okviru i rotacija u heading okviru kao **normal + tangent (6)**, a ne kao
 kvaternion. Zatim linearna (3) i ugaona (3) brzina svakog tela u heading okviru, pa faza (1).

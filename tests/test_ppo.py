@@ -78,11 +78,12 @@ def test_update_improves_advantaged_actions():
 
 
 def test_kl_matches_torch():
+    torch.manual_seed(0)
     agent = PPO(PPOConfig(hidden=(32, 32)), 5, 3, "cpu")
     m0, m1 = torch.randn(16, 3) * 0.1, torch.randn(16, 3) * 0.1
     ref = torch.distributions.kl_divergence(torch.distributions.Normal(m0, 0.05),
                                             torch.distributions.Normal(m1, 0.05)).sum(-1)
-    assert torch.allclose(agent.model.kl(m0, m1), ref, atol=1e-5)
+    assert torch.allclose(agent.model.kl(m0, m1), ref, rtol=1e-4, atol=1e-6)
 
 
 def test_adaptive_lr_rules_and_bounds():

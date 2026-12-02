@@ -22,14 +22,14 @@ REPO = Path(__file__).resolve().parents[1]
 
 def rollout(env, agent, steps, options=None, record=False):
     obs, info = env.reset(options=options)
-    rewards, qpos, ref_qpos, fallen_at = [], [env.data.qpos.copy()], [env.clip.sample(info["time"]).qpos], None
+    rewards, qpos, ref_qpos, fallen_at = [], [env.data.qpos.copy()], [env.reference(info["time"]).qpos], None
     for i in range(steps):
         action, _, _ = agent.act(obs[None], deterministic=True)
         obs, reward, terminated, truncated, _ = env.step(action[0])
         rewards.append(reward)
         if record:
             qpos.append(env.data.qpos.copy())
-            ref_qpos.append(env.clip.sample(env.time).qpos)
+            ref_qpos.append(env.reference(env.time).qpos)
         if terminated:
             fallen_at = (i + 1) / env.config.policy_freq
             break

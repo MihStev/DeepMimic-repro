@@ -103,7 +103,7 @@ Known data quirks (handled or documented):
 |---|---|
 | `deepmimic/reward.py` | `ImitationReward(model, config)`: pose, velocity, end effector, CoM and root terms. Presets `PAPER` (Eq. 5-9 of the paper) and `ORIGINAL` (`SceneImitate.cpp` of the original code, used for training); comparison in `docs/plan.md` |
 | `deepmimic/obs.py` | `ObservationBuilder`: the original state (227 numbers) in the root's heading frame |
-| `deepmimic/env.py` | `DeepMimicEnv(EnvConfig)`: gymnasium env; RSI, 20 PD substeps (600 Hz, policy 30 Hz), ET on floor contact of any body except the feet, normalized actions in [-1, 1] |
+| `deepmimic/env.py` | `DeepMimicEnv(EnvConfig)`: gymnasium env; RSI, 20 PD substeps (600 Hz, policy 30 Hz), ET on floor contact of any body except the feet, normalized actions in [-1, 1]; the reference root is moved onto the character at every new cycle (`sync_root_pos`, as the original) |
 | `deepmimic/ppo.py` | `PPO`: fixed σ = 0.05, actor/critic MLP 1024-512, GAE(λ), clipped objective, running observation normalization, Adam; optional adaptive actor lr (`kl_target`) |
 | `deepmimic/motion.py` | `KinematicsProbe(model)(data)` → `Kinematics` (end effectors, CoM, CoM velocity) for simulated states |
 | `scripts/train.py` | training with `AsyncVectorEnv`; writes `runs/<name>-<time>/` (config, git state, tensorboard, checkpoints) |

@@ -115,6 +115,29 @@ def test_reference_actions_track_walk():
     assert len(rewards) >= 15 and np.mean(rewards[:15]) > 0.6
 
 
+def test_reference_root_syncs_on_new_cycle():
+    """Original --sync_char_root_pos: the reference root jumps onto the character's root at each new cycle only."""
+    for sync in (True, False):
+        env = DeepMimicEnv({"clip": "backflip", "sync_root_pos": sync, "early_termination": False})
+        T = env.clip.duration
+        env.reset(options={"time": T - 0.2})
+        env.data.qpos[0] += 0.3
+        shifts, cycles = [], []
+        for _ in range(12):
+            env.step(env.reference_action())
+            shifts.append(env.ref_shift.copy())
+            cycles.append(env.clip.sample(env.time).cycle)
+        first = cycles.index(1)
+        assert np.allclose(shifts[:first], 0.0)
+        if sync:
+            ref = env.reference(env.time)
+            assert np.linalg.norm(shifts[first]) > 0.2
+            assert all(np.allclose(s, shifts[first]) for s in shifts[first:])
+            assert np.allclose(ref.qpos[:2], env.clip.sample(env.time).qpos[:2] + shifts[first])
+        else:
+            assert np.allclose(shifts, 0.0)
+
+
 def test_throughput():
     env = DeepMimicEnv({"clip": "backflip", "early_termination": False})
     env.reset(seed=0)

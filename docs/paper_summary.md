@@ -109,6 +109,7 @@ repoa*).
 | Nagrada iz rada (jedn. 5–9) | Nagrada iz originalnog koda (`SceneImitate.cpp`): ponderisani zglobovi, root član, brzina centra mase, end-effektori u heading okviru (`reward: original`) | Kod je dao rezultate iz rada; formule iz rada su oko 13× strože po pozi (`docs/plan.md`, D8) |
 | ET: torzo ili glava (tekst rada) | Kontakt tla sa bilo kojim telom osim stopala, provera na 120 Hz | Kao originalni `args` za backflip i walk (D9) |
 | SGD + momentum, 1 epoha, minibatch 256 | Adam (2e-5 / 2e-4), 2 epohe, minibatch 512 | D5 |
+| Referenca se na početku ciklusa horizontalno pomera na lik (`--sync_char_root_pos true`) | Runovi 1–2 i prvi run 3: bez sinhronizacije (lik odluta ~1 m za 10 s, `r_root` → 0). Od 2. 12. 15:40 kao original | Propust, popravljen; runovi 1–2 su trenirani bez njega |
 | Fiksan actor lr (2e-6, SGD) | Od runa 3: adaptivni actor lr po KL-u (cilj 0.01, ×/÷1.5 po minibatch-u, rsl_rl) | Sa fiksnim lr-om KL je bio 0.03–0.05 i politika se zaglavila u skoku bez rotacije (D5, `docs/plan.md` P6) |
 | `ExpParams Rate` 1 → 0.2 (deo koraka bez šuma) | Uvek stohastička akcija | Jednostavnije; σ = 0.05 je ionako mala |
 | Kurikulum dužine epizode 0.5 s → 20 s (32M uzoraka) | Prvi run: fiksno 20 s; `configs/backflip_curriculum.yaml`: kao original | Prvi run bez kurikuluma je na 33M naučio da preskoči salto (vidi `docs/plan.md`, P6); kurikulum je dodat 2. 12. |
