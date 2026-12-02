@@ -135,6 +135,20 @@ podrazumevano uključeno, `reference(t)` vraća pomerenu referencu), test `test_
 Run 3 bez ove popravke je ugašen na 10.5M (`runs/backflip_adaptive-20261202-142722_nosync`); novi run 3
 koristi i adaptivni lr i sinhronizaciju.
 
+**Run 3 na 20.8M (2. 12. 17:30, `runs/backflip_adaptive-20261202-153144`, kurikulum ~3.4 s): pun salto.**
+Ugao korena prati referencu (−360° po ciklusu, dva uzastopna salta), koren dostiže 1.19–1.26 m (ref 1.17).
+NR 0.702 ± 0.028 (16 epizoda, RSI, 0/16 padova u 10 s), iz faze 0: 0.683; flip_diag 3 seed-a × 16: 0.678 ± 0.102,
+1/48 pada, lik je naglavačke 270 puta (referenca 268). Za isti broj uzoraka `r_root` je 0.65 (run 2: 0.36),
+KL 0.015 (run 2: 0.040), clip 0.21 (0.40). Actor lr je uglavnom na donjoj granici 1e-6, a KL je i dalje iznad
+cilja 0.01 (unutar trake ×2). Slabije: `r_ee` 0.31 i `r_com` 0.43 u letu (pre ili kasnije doskok).
+
+**Run 3 na 43.5M (19:40, kurikulum završen na 32M):** salto ostaje isti kao na 20M (ugao korena se poklapa
+sa referencom). Eval na 10 s: NR 0.712 ± 0.166, 1/16 pada; flip_diag 0.683 ± 0.170, 3/48 padova (na 20M 1/48).
+U letu su svi članovi malo bolji (`r_ee` 0.36, `r_root` 0.51). Na punih 20 s: 20M → 0.587 ± 0.034, 0/16;
+43.5M → 0.595 ± 0.148, 1/16. NR pada sa dužinom epizode bez padova, što znači da se greška nagomilava (hipoteza:
+yaw korena, koji se kao u originalu ne sinhronizuje; nije provereno). Critic loss opet raste sa dužinom epizode
+(0.20 → 0.57), ali sada uz padove usred duge epizode, a `r_root` ostaje 0.56 (run 2: 0.10).
+
 **Stanje (original):** visina korena iznad tla (1), pa za svako od 15 tela: pozicija (3) relativno u
 odnosu na koren u heading okviru i rotacija u heading okviru kao **normal + tangent (6)**, a ne kao
 kvaternion. Zatim linearna (3) i ugaona (3) brzina svakog tela u heading okviru, pa faza (1).
