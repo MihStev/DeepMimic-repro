@@ -110,5 +110,5 @@ repoa*).
 | ET: torzo ili glava (tekst rada) | Kontakt tla sa bilo kojim telom osim stopala, provera na 120 Hz | Kao originalni `args` za backflip i walk (D9) |
 | SGD + momentum, 1 epoha, minibatch 256 | Adam (2e-5 / 2e-4), 2 epohe, minibatch 512 | D5 |
 | `ExpParams Rate` 1 → 0.2 (deo koraka bez šuma) | Uvek stohastička akcija | Jednostavnije; σ = 0.05 je ionako mala |
-| Kurikulum dužine epizode 0.5 s → 20 s (32M uzoraka) | Fiksno 20 s | Nije implementirano zbog roka; kandidat za izveštaj |
+| Kurikulum dužine epizode 0.5 s → 20 s (32M uzoraka) | Prvi run: fiksno 20 s; `configs/backflip_curriculum.yaml`: kao original | Prvi run bez kurikuluma je na 33M naučio da preskoči salto (vidi `docs/plan.md`, P6); kurikulum je dodat 2. 12. |
 | Akcija u granicama zglobova | Normalizovana akcija ∈ [−1, 1], cilj = sredina + polu-opseg·a (opsezi hinge-ova iz MimicKit modela), kvadratna kazna za srednju vrednost van [−1, 1] | Kao MimicKit (`action_bound_weight`) |

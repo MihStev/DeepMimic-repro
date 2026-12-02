@@ -68,7 +68,7 @@ class DeepMimicEnv(gym.Env):
                              f"multiple of {FALL_CHECK_EVERY}")
         self.substeps = SIM_FREQ // config.policy_freq
         self.dt = 1.0 / config.policy_freq
-        self.max_steps = int(round(config.episode_seconds * config.policy_freq))
+        self.set_episode_seconds(config.episode_seconds)
 
         low, high = action_bounds(self.model, self.joints)
         self.action_mid, self.action_half = 0.5 * (high + low), 0.5 * (high - low)
@@ -81,6 +81,10 @@ class DeepMimicEnv(gym.Env):
         self.fall_geom = np.array([int(b) not in safe for b in self.model.geom_bodyid])
         self.time = 0.0
         self.steps = 0
+
+    def set_episode_seconds(self, seconds):
+        """Time limit (truncation); applies to the running episode too. Used by the episode curriculum."""
+        self.max_steps = max(1, int(round(seconds * self.config.policy_freq)))
 
     def dof_to_action(self, dof):
         return (np.asarray(dof) - self.action_mid) / self.action_half

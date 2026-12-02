@@ -90,6 +90,16 @@ kontakt tla sa **bilo kojim telom osim stopala**. Isto radi MimicKit.
 batch 4096, minibatch 256, 1 epoha, normalizator stanja zamrznut posle 1M uzoraka, `ExpParams Rate`
 1 → 0.2 tokom 64M (deo koraka sa srednjom akcijom), a u `args`: dužina epizode kao kurikulum 0.5 s → 20 s tokom 32M.
 
+**Kurikulum dužine epizode (dodat 2. 12., `deepmimic/curriculum.py`):** `cRLSceneSimChar::UpdateTimerParams`
+meša granice tajmera sa `lerp = (uzorci / anneal_samples)^4` (`cAnnealer` eTypePow, pow 4). Pošto je u args
+min = max, granica je deterministička: `0.5 + 19.5·(s/32M)^4` s (16M → 1.7 s, 24M → 6.7 s, 32M → 20 s).
+Okruženje dobija granicu preko `set_episode_seconds` (`AsyncVectorEnv.call`). Ishodište kurikuluma se čuva u
+čekpointu; nastavak starog runa bez njega počinje kurikulum od trenutnog broja uzoraka.
+
+**P6, eval na 33.8M (2. 12. 02:34):** NR 0.447 iz faze 0, bez pada 10 s; sa RSI pada 2/8 (~0.7 s).
+Na slici: čučanj i uspravljanje prate referencu, ali **salta nema**: u fazi leta lik stoji uspravno.
+Lokalni optimum „preživi umesto da rizikuješ“ (epizode 7–15 s, nagrada po koraku pala sa 0.51 na 0.42).
+
 **Stanje (original):** visina korena iznad tla (1), pa za svako od 15 tela: pozicija (3) relativno u
 odnosu na koren u heading okviru i rotacija u heading okviru kao **normal + tangent (6)**, a ne kao
 kvaternion. Zatim linearna (3) i ugaona (3) brzina svakog tela u heading okviru, pa faza (1).

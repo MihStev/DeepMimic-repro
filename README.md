@@ -108,8 +108,9 @@ Known data quirks (handled or documented):
 | `deepmimic/motion.py` | `KinematicsProbe(model)(data)` → `Kinematics` (end effectors, CoM, CoM velocity) for simulated states |
 | `scripts/train.py` | training with `AsyncVectorEnv`; writes `runs/<name>-<time>/` (config, git state, tensorboard, checkpoints) |
 | `scripts/eval.py` | NR, falls, time to fall; records a rollout next to the reference for `simtool render` |
-| `configs/walk.yaml`, `configs/backflip.yaml` | experiment configs (every parameter is here) |
-| `tests/test_reward.py`, `test_env.py`, `test_ppo.py`, `test_kinematics.py` | acceptance tests |
+| `deepmimic/curriculum.py` | `EpisodeCurriculum`: the original episode length curriculum, limit 0.5 s → 20 s as (samples / 32M)^4; enabled by a `curriculum:` section in the config |
+| `configs/walk.yaml`, `configs/backflip.yaml`, `configs/backflip_curriculum.yaml` | experiment configs (every parameter is here) |
+| `tests/test_reward.py`, `test_env.py`, `test_ppo.py`, `test_kinematics.py`, `test_curriculum.py` | acceptance tests |
 
 ```bash
 ./run.sh python tests/test_reward.py && ./run.sh python tests/test_env.py && ./run.sh python tests/test_ppo.py
@@ -125,6 +126,11 @@ tail -f runs/backflip.log        # or just follow the log
 tmux new -d -s wandb "cd ~/deepmimic && ./run.sh python -W ignore tools/wandb_sync.py --run runs/<run>"
 ./run.sh python tools/wandb_sync.py --run runs/<run> --once   # one-off sync, e.g. after training
 ./run.sh python scripts/train.py --config configs/backflip.yaml --resume runs/<run>/checkpoints/latest.pt
+
+# episode length curriculum (original DeepMimic): new run, or resume a run trained without it
+# (the curriculum then starts at the resumed sample count; its origin is stored in checkpoints)
+tmux new -s backflip_cur "cd ~/deepmimic && ./run.sh python -W ignore scripts/train.py --config configs/backflip_curriculum.yaml 2>&1 | tee runs/backflip_cur.log"
+./run.sh python scripts/train.py --config configs/backflip_curriculum.yaml --resume runs/<run>/checkpoints/latest.pt
 
 # evaluation and video (sim left, reference right)
 ./run.sh python scripts/eval.py --run runs/<run> --episodes 16 --seconds 10
