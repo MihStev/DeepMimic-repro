@@ -100,7 +100,7 @@ repoa*).
 |---|---|---|
 | Bullet, 1.2 kHz u radu (600 Hz u javnom `args` fajlu za backflip) | MuJoCo, 600 Hz | Prati javni config; MuJoCo je moderan i brz simulator |
 | Sferni zglob + axis-angle akcija (36D) | `ball` zglob + exp-map akcija (3 po sfernom zglobu, ukupno 28D) | Ista informacija bez redundantne komponente; isto kao MimicKit |
-| Stable PD (Tan 2011) | kd kao prigušenje zgloba (implicitno, `implicitfast`), kp·log(q⁻¹q*) kao moment motora | Implicitni član prigušenja daje stabilnost kao SPD. Ograničenje momenta važi samo za kp član, ne i za prigušenje |
+| Stable PD (Tan 2011), ukupan moment ograničen | kd kao prigušenje zgloba (implicitno, `implicitfast`); motor = clip(kp·log(q⁻¹q*) − kd·ω, ±τmax) + kd·ω, pa je ukupan moment ograničen kao u originalu | Implicitni član prigušenja daje stabilnost kao SPD. Do 2. 12. je bio ograničen samo kp član: neograničeno prigušenje je pri odrazu poništavalo motore (0.74 umesto ~3 m/s), pa salto nije bio fizički izvodljiv (`docs/plan.md`, P6) |
 | Skelet iz `humanoid3d.txt`, 45 kg | MimicKit `humanoid.xml` (isti skelet, mase iz gustine), **50.05 kg**, 1.61 m | Gotov MJCF od autora (D0) |
 | Opsezi sfernih zglobova | `ball` zglobovi bez ograničenja opsega (kolena i laktovi zadržavaju opseg) | MuJoCo `ball` ima samo konusni limit; za imitaciju nije kritično |
 | Kontakt: Bullet | MuJoCo, pod `condim=3`, trenje 1.0 | |

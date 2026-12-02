@@ -83,59 +83,71 @@
     </body>
   </worldbody>
   <actuator>
-    <motor name="abdomen_x" joint="abdomen" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
-    <motor name="abdomen_y" joint="abdomen" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
-    <motor name="abdomen_z" joint="abdomen" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
-    <motor name="neck_x" joint="neck" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-50 50" />
-    <motor name="neck_y" joint="neck" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-50 50" />
-    <motor name="neck_z" joint="neck" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-50 50" />
-    <motor name="right_shoulder_x" joint="right_shoulder" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-100 100" />
-    <motor name="right_shoulder_y" joint="right_shoulder" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-100 100" />
-    <motor name="right_shoulder_z" joint="right_shoulder" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-100 100" />
-    <motor name="right_elbow" joint="right_elbow" gear="1" ctrllimited="false" forcelimited="true" forcerange="-70 70" />
-    <motor name="left_shoulder_x" joint="left_shoulder" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-100 100" />
-    <motor name="left_shoulder_y" joint="left_shoulder" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-100 100" />
-    <motor name="left_shoulder_z" joint="left_shoulder" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-100 100" />
-    <motor name="left_elbow" joint="left_elbow" gear="1" ctrllimited="false" forcelimited="true" forcerange="-70 70" />
-    <motor name="right_hip_x" joint="right_hip" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
-    <motor name="right_hip_y" joint="right_hip" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
-    <motor name="right_hip_z" joint="right_hip" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
-    <motor name="right_knee" joint="right_knee" gear="1" ctrllimited="false" forcelimited="true" forcerange="-150 150" />
-    <motor name="right_ankle_x" joint="right_ankle" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-90 90" />
-    <motor name="right_ankle_y" joint="right_ankle" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-90 90" />
-    <motor name="right_ankle_z" joint="right_ankle" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-90 90" />
-    <motor name="left_hip_x" joint="left_hip" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
-    <motor name="left_hip_y" joint="left_hip" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
-    <motor name="left_hip_z" joint="left_hip" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-200 200" />
-    <motor name="left_knee" joint="left_knee" gear="1" ctrllimited="false" forcelimited="true" forcerange="-150 150" />
-    <motor name="left_ankle_x" joint="left_ankle" gear="1 0 0" ctrllimited="false" forcelimited="true" forcerange="-90 90" />
-    <motor name="left_ankle_y" joint="left_ankle" gear="0 1 0" ctrllimited="false" forcelimited="true" forcerange="-90 90" />
-    <motor name="left_ankle_z" joint="left_ankle" gear="0 0 1" ctrllimited="false" forcelimited="true" forcerange="-90 90" />
+    <motor name="abdomen_x" joint="abdomen" gear="1 0 0" ctrllimited="false" forcelimited="false" />
+    <motor name="abdomen_y" joint="abdomen" gear="0 1 0" ctrllimited="false" forcelimited="false" />
+    <motor name="abdomen_z" joint="abdomen" gear="0 0 1" ctrllimited="false" forcelimited="false" />
+    <motor name="neck_x" joint="neck" gear="1 0 0" ctrllimited="false" forcelimited="false" />
+    <motor name="neck_y" joint="neck" gear="0 1 0" ctrllimited="false" forcelimited="false" />
+    <motor name="neck_z" joint="neck" gear="0 0 1" ctrllimited="false" forcelimited="false" />
+    <motor name="right_shoulder_x" joint="right_shoulder" gear="1 0 0" ctrllimited="false" forcelimited="false" />
+    <motor name="right_shoulder_y" joint="right_shoulder" gear="0 1 0" ctrllimited="false" forcelimited="false" />
+    <motor name="right_shoulder_z" joint="right_shoulder" gear="0 0 1" ctrllimited="false" forcelimited="false" />
+    <motor name="right_elbow" joint="right_elbow" gear="1" ctrllimited="false" forcelimited="false" />
+    <motor name="left_shoulder_x" joint="left_shoulder" gear="1 0 0" ctrllimited="false" forcelimited="false" />
+    <motor name="left_shoulder_y" joint="left_shoulder" gear="0 1 0" ctrllimited="false" forcelimited="false" />
+    <motor name="left_shoulder_z" joint="left_shoulder" gear="0 0 1" ctrllimited="false" forcelimited="false" />
+    <motor name="left_elbow" joint="left_elbow" gear="1" ctrllimited="false" forcelimited="false" />
+    <motor name="right_hip_x" joint="right_hip" gear="1 0 0" ctrllimited="false" forcelimited="false" />
+    <motor name="right_hip_y" joint="right_hip" gear="0 1 0" ctrllimited="false" forcelimited="false" />
+    <motor name="right_hip_z" joint="right_hip" gear="0 0 1" ctrllimited="false" forcelimited="false" />
+    <motor name="right_knee" joint="right_knee" gear="1" ctrllimited="false" forcelimited="false" />
+    <motor name="right_ankle_x" joint="right_ankle" gear="1 0 0" ctrllimited="false" forcelimited="false" />
+    <motor name="right_ankle_y" joint="right_ankle" gear="0 1 0" ctrllimited="false" forcelimited="false" />
+    <motor name="right_ankle_z" joint="right_ankle" gear="0 0 1" ctrllimited="false" forcelimited="false" />
+    <motor name="left_hip_x" joint="left_hip" gear="1 0 0" ctrllimited="false" forcelimited="false" />
+    <motor name="left_hip_y" joint="left_hip" gear="0 1 0" ctrllimited="false" forcelimited="false" />
+    <motor name="left_hip_z" joint="left_hip" gear="0 0 1" ctrllimited="false" forcelimited="false" />
+    <motor name="left_knee" joint="left_knee" gear="1" ctrllimited="false" forcelimited="false" />
+    <motor name="left_ankle_x" joint="left_ankle" gear="1 0 0" ctrllimited="false" forcelimited="false" />
+    <motor name="left_ankle_y" joint="left_ankle" gear="0 1 0" ctrllimited="false" forcelimited="false" />
+    <motor name="left_ankle_z" joint="left_ankle" gear="0 0 1" ctrllimited="false" forcelimited="false" />
   </actuator>
   <custom>
     <numeric name="kp/abdomen" data="1000" />
+    <numeric name="tau/abdomen" data="200" />
     <numeric name="range/abdomen" data="-1.0472 -1.0472 -1.2217 1.0472 1.5708 1.2217" />
     <numeric name="kp/neck" data="100" />
+    <numeric name="tau/neck" data="50" />
     <numeric name="range/neck" data="-0.8727 -0.6981 -0.7854 0.8727 1.0472 0.7854" />
     <numeric name="kp/right_shoulder" data="400" />
+    <numeric name="tau/right_shoulder" data="100" />
     <numeric name="range/right_shoulder" data="-1.9199 -1.5708 -1.0472 2.4435 1.5708 2.7925" />
     <numeric name="kp/right_elbow" data="300" />
+    <numeric name="tau/right_elbow" data="70" />
     <numeric name="range/right_elbow" data="0 2.7925" />
     <numeric name="kp/left_shoulder" data="400" />
+    <numeric name="tau/left_shoulder" data="100" />
     <numeric name="range/left_shoulder" data="-2.4435 -1.5708 -2.7925 1.9199 1.5708 1.0472" />
     <numeric name="kp/left_elbow" data="300" />
+    <numeric name="tau/left_elbow" data="70" />
     <numeric name="range/left_elbow" data="-2.7925 0" />
     <numeric name="kp/right_hip" data="500" />
+    <numeric name="tau/right_hip" data="200" />
     <numeric name="range/right_hip" data="-1.0472 -2.4435 -1.0472 0.5236 1.0472 1.0472" />
     <numeric name="kp/right_knee" data="500" />
+    <numeric name="tau/right_knee" data="150" />
     <numeric name="range/right_knee" data="0 2.7925" />
     <numeric name="kp/right_ankle" data="400" />
+    <numeric name="tau/right_ankle" data="90" />
     <numeric name="range/right_ankle" data="-0.5236 -0.9599 -0.6981 0.5236 0.9599 0.6981" />
     <numeric name="kp/left_hip" data="500" />
+    <numeric name="tau/left_hip" data="200" />
     <numeric name="range/left_hip" data="-0.5236 -2.4435 -1.0472 1.0472 1.0472 1.0472" />
     <numeric name="kp/left_knee" data="500" />
+    <numeric name="tau/left_knee" data="150" />
     <numeric name="range/left_knee" data="0 2.7925" />
     <numeric name="kp/left_ankle" data="400" />
+    <numeric name="tau/left_ankle" data="90" />
     <numeric name="range/left_ankle" data="-0.5236 -0.9599 -0.6981 0.5236 0.9599 0.6981" />
   </custom>
   <keyframe>

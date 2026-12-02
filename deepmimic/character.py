@@ -4,8 +4,9 @@ The source (`third_party/MimicKit_Data/assets/humanoid/humanoid.xml`) stores eve
 as a hinge triplet `<name>_x/_y/_z` with `stiffness` (kp), `damping` (kd) and `actuatorfrcrange`.
 Here each triplet becomes a single `ball` joint (decision D1 a):
   - kd stays as joint damping (`implicitfast` integrates it implicitly),
-  - kp is stored in `<custom><numeric name="kp/<joint>">`; the PD torque is computed by `pd.PDController`,
-  - each joint gets motors (3 for ball, 1 for hinge) with `forcerange` = torque limit.
+  - kp and the torque limit are stored in `<custom><numeric name="kp/<joint>">` and `tau/<joint>`,
+  - each joint gets unlimited motors (3 for ball, 1 for hinge); `pd.PDController` computes the PD torque
+    and clamps the total (kp and kd terms) to the limit, as the original stable PD does.
 A floor, a light, simulation options and a 'stand' pose (arms lowered from the T-pose) are added.
 """
 import argparse
@@ -49,6 +50,7 @@ class ActuatedJoint:
     actuators: tuple
     dof_slice: slice
     kp: float
+    torque_limit: float
 
     @property
     def ndof(self):
@@ -123,10 +125,10 @@ def _add_actuators(root, specs):
         for suffix, gear in axes:
             ET.SubElement(actuators, "motor", {
                 "name": s.name if suffix is None else f"{s.name}_{suffix}",
-                "joint": s.name, "gear": gear, "ctrllimited": "false",
-                "forcelimited": "true", "forcerange": f"{-s.torque_limit:g} {s.torque_limit:g}",
+                "joint": s.name, "gear": gear, "ctrllimited": "false", "forcelimited": "false",
             })
         ET.SubElement(custom, "numeric", {"name": f"kp/{s.name}", "data": _fmt(s.kp)})
+        ET.SubElement(custom, "numeric", {"name": f"tau/{s.name}", "data": _fmt(s.torque_limit)})
         ET.SubElement(custom, "numeric", {"name": f"range/{s.name}",
                                           "data": " ".join(_fmt(x) for x in s.lower + s.upper)})
 
@@ -142,8 +144,9 @@ def actuated_joints(model):
         acts = tuple(int(a) for a in np.flatnonzero(model.actuator_trnid[:, 0] == j))
         ndof = 3 if kind == "ball" else 1
         kp = float(model.numeric(f"kp/{name}").data[0])
+        tau = float(model.numeric(f"tau/{name}").data[0])
         joints.append(ActuatedJoint(name, kind, int(model.jnt_qposadr[j]), int(model.jnt_dofadr[j]),
-                                    acts, slice(offset, offset + ndof), kp))
+                                    acts, slice(offset, offset + ndof), kp, tau))
         offset += ndof
     return joints
 

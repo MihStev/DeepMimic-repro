@@ -70,8 +70,8 @@ Known data quirks (handled or documented):
 
 | File | Purpose |
 |---|---|
-| `deepmimic/character.py` | MimicKit `humanoid.xml` → `assets/humanoid3d.xml`: hinge triplets become `ball` joints (damping = kd), motors with torque limits, kp stored in `<custom>`, floor, light, 600 Hz `implicitfast`, 'stand' keyframe. Also `actuated_joints()`, `stand_dof()`, `dof_to_qpos()`, `qpos_to_dof()` |
-| `deepmimic/pd.py` | `PDController`: `set_target(dof28)` once per policy step, `apply(data)` before every `mj_step` |
+| `deepmimic/character.py` | MimicKit `humanoid.xml` → `assets/humanoid3d.xml`: hinge triplets become `ball` joints (damping = kd), unlimited motors, kp and torque limits stored in `<custom>`, floor, light, 600 Hz `implicitfast`, 'stand' keyframe. Also `actuated_joints()`, `stand_dof()`, `dof_to_qpos()`, `qpos_to_dof()` |
+| `deepmimic/pd.py` | `PDController`: `set_target(dof28)` once per policy step, `apply(data)` before every `mj_step`; the total PD torque (kp and kd terms) is clamped to the joint's limit, as the original stable PD |
 | `deepmimic/rotations.py` | quaternions `(w,x,y,z)`, exp-maps, slerp; vectorized |
 | `deepmimic/mjutil.py` | shared MuJoCo helpers |
 | `scripts/check_character.py` | builds the model, checks structure, standing test with/without PD, throughput |
@@ -164,5 +164,5 @@ Models with a keyframe start from keyframe 0.
 | P3 reward and observation | ✅ 13/13 reward tests; observation invariant to floor translation and heading |
 | P4 environment | ✅ 11/11 tests; ~845 policy steps/s per process; reference actions alone track walk ~0.9 s |
 | P5 PPO | ✅ 4/4 tests (GAE against a naive implementation, normalizer, log-probability, update direction) |
-| P6 training (walk → backflip) | ⏳ backflip run started 1 Dec 23:35 (`configs/backflip.yaml`) |
+| P6 training (walk → backflip) | ⏳ run 1 (no curriculum, kp-only torque limit): 100M samples, NR 0.54, skips the flip. Run 2: curriculum + total torque limit (`configs/backflip_curriculum.yaml`) |
 | P7 evaluation, poster | — |

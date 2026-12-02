@@ -99,6 +99,17 @@ Okruženje dobija granicu preko `set_episode_seconds` (`AsyncVectorEnv.call`). I
 **P6, eval na 33.8M (2. 12. 02:34):** NR 0.447 iz faze 0, bez pada 10 s; sa RSI pada 2/8 (~0.7 s).
 Na slici: čučanj i uspravljanje prate referencu, ali **salta nema**: u fazi leta lik stoji uspravno.
 Lokalni optimum „preživi umesto da rizikuješ“ (epizode 7–15 s, nagrada po koraku pala sa 0.51 na 0.42).
+Na 100M isto (NR 0.541 iz faze 0, 0.442 sa RSI), salta nema. Run ostaje kao ablacija.
+
+**Uzrok (2. 12., izolovano referentnim akcijama od čučnja, t = 0.4 s):** ograničen je bio samo kp član, a
+prigušenje kd·ω (kd = 40–50 za noge) je išlo neograničeno preko modela. Pri odrazu je prigušenje trošilo
+722 od 755 Nm momenta motora nogu, pa je najveća vertikalna brzina bila 0.74 m/s (referenca 2.98). Jači kp
+nije pomagao (motori kuka u limitu 80–90% vremena), a kd → 0 jeste. Original (SPD) i MimicKit ograničavaju
+**ukupan** moment. Popravka u `pd.py`: motor = clip(kp·e − kd·ω, ±τmax) + kd·ω (implicitno prigušenje ostaje
+radi stabilnosti, eksplicitni +kd·ω ga poništava do prvog reda). Posle popravke: odraz 2.20 m/s
+referentnim akcijama bez povratne sprege, ukupan moment ≤ limit, rotacija bez povratne sprege iz faze 0
+−195° umesto −112°; lik i dalje stoji uz PD (nagib 2.7°), svi testovi prolaze. Run sa kurikulumom koji je
+pokrenut pre popravke (0.5M uzoraka) je ugašen; novi run sa kurikulumom koristi popravljen PD.
 
 **Stanje (original):** visina korena iznad tla (1), pa za svako od 15 tela: pozicija (3) relativno u
 odnosu na koren u heading okviru i rotacija u heading okviru kao **normal + tangent (6)**, a ne kao

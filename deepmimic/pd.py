@@ -1,9 +1,13 @@
-"""Joint PD control (decision D1 a).
+"""Joint PD control (decision D1 a) with a clamped total torque, as the original stable PD.
 
-ball:  τ = kp · log(q⁻¹ q*)   (rotation vector in the child's local frame, the frame of ball dofs)
-hinge: τ = kp · (θ* − θ)
-The −kd·ω term is not computed here: it is the joint damping in the model, which `implicitfast`
-integrates implicitly. Torque limits are enforced by MuJoCo through the motors' `forcerange`.
+ball:  τ_pd = kp · log(q⁻¹ q*) − kd · ω   (rotation vector and ω in the child's local frame, the frame of ball dofs)
+hinge: τ_pd = kp · (θ* − θ) − kd · θ̇
+motor: τ = clip(τ_pd, ±τ_max) + kd · ω
+
+kd is also the joint damping of the model, which `implicitfast` integrates implicitly (−kd · ω at the end of
+the step). The explicit +kd·ω cancels it to first order, so the net torque is the clamped PD torque, while an
+unclamped joint keeps the implicit (stable) damping. Clamping only the kp term would let the unlimited
+damping cancel the motors during fast motions (a backflip push-off reached 0.7 of 3 m/s vertical velocity).
 """
 import numpy as np
 
@@ -19,14 +23,21 @@ class PDController:
         self.num_dof = sum(j.ndof for j in self.joints)
 
         self._ball_qpos = np.array([j.qposadr + np.arange(4) for j in ball])
-        self._ball_act = np.array([j.actuators for j in ball])
         self._ball_dof = np.array([np.arange(j.dof_slice.start, j.dof_slice.stop) for j in ball])
         self._ball_kp = kp_scale * np.array([[j.kp] for j in ball])
 
         self._hinge_qpos = np.array([j.qposadr for j in hinge])
-        self._hinge_act = np.array([j.actuators[0] for j in hinge])
         self._hinge_dof = np.array([j.dof_slice.start for j in hinge])
         self._hinge_kp = kp_scale * np.array([j.kp for j in hinge])
+
+        self._ball_act = np.array([j.actuators for j in ball])
+        self._hinge_act = np.array([j.actuators[0] for j in hinge])
+        self._ball_vel = np.array([j.dofadr + np.arange(3) for j in ball])
+        self._hinge_vel = np.array([j.dofadr for j in hinge])
+        self._ball_kd = model.dof_damping[self._ball_vel]
+        self._hinge_kd = model.dof_damping[self._hinge_vel]
+        self._ball_tau = np.array([[j.torque_limit] for j in ball])
+        self._hinge_tau = np.array([j.torque_limit for j in hinge])
 
         self.set_target(np.zeros(self.num_dof))
 
@@ -39,5 +50,9 @@ class PDController:
     def apply(self, data):
         q = data.qpos[self._ball_qpos]
         err = quat_to_expmap(quat_mul(quat_conj(q), self._target_quat))
-        data.ctrl[self._ball_act] = self._ball_kp * err
-        data.ctrl[self._hinge_act] = self._hinge_kp * (self._target_angle - data.qpos[self._hinge_qpos])
+        damp = self._ball_kd * data.qvel[self._ball_vel]
+        data.ctrl[self._ball_act] = np.clip(self._ball_kp * err - damp, -self._ball_tau, self._ball_tau) + damp
+
+        damp = self._hinge_kd * data.qvel[self._hinge_vel]
+        pd = self._hinge_kp * (self._target_angle - data.qpos[self._hinge_qpos]) - damp
+        data.ctrl[self._hinge_act] = np.clip(pd, -self._hinge_tau, self._hinge_tau) + damp
