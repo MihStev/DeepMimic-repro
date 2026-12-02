@@ -4,6 +4,10 @@ Actor and critic are separate MLPs (1024-512, ReLU) on a running-normalized obse
 GAE(λ) with value bootstrapping on time-limit truncation (not on early termination); value targets are
 TD(λ) returns. Advantages are normalized and clipped to ±4 (NormAdvClip). Deviation: Adam instead of SGD
 with momentum (decision D5). A quadratic penalty keeps the action mean inside [-1, 1] (MimicKit).
+
+Optional adaptive actor lr (rsl_rl): before each minibatch step the exact KL between the rollout policy
+and the current one is computed; lr is divided by 1.5 if KL > 2·kl_target and multiplied by 1.5 if
+KL < kl_target / 2. With a fixed σ the KL is Σ (μ_old - μ)² / (2σ²).
 """
 from dataclasses import asdict, dataclass, fields
 
@@ -30,6 +34,10 @@ class PPOConfig:
     action_bound_weight: float = 10.0
     max_grad_norm: float = 1.0
     normalizer_samples: int = 1_000_000
+    kl_target: float | None = None
+    """None: fixed actor lr. Otherwise the actor lr adapts per minibatch to keep KL(π_old ‖ π) near this value."""
+    actor_lr_min: float = 1e-6
+    actor_lr_max: float = 1e-4
 
     @classmethod
     def from_dict(cls, d):
@@ -97,6 +105,10 @@ class ActorCritic(nn.Module):
     def log_prob(self, mean, action):
         std = self.log_std.exp()
         return (-0.5 * ((action - mean) / std) ** 2 - self.log_std - 0.5 * np.log(2 * np.pi)).sum(-1)
+
+    def kl(self, mean_old, mean):
+        """KL(N(μ_old, σ²) ‖ N(μ, σ²)) per sample; σ is shared, so only the means matter."""
+        return (0.5 * ((mean_old - mean) / self.log_std.exp()) ** 2).sum(-1)
 
 
 class RolloutBuffer:
@@ -167,10 +179,16 @@ class PPO:
         adv_t = self._tensor(adv.reshape(n))
         adv_t = ((adv_t - adv_t.mean()) / (adv_t.std() + 1e-8)).clamp(-cfg.adv_clip, cfg.adv_clip)
 
+        if cfg.kl_target is not None:
+            with torch.no_grad():
+                old_mean = torch.cat([self.model(chunk)[0] for chunk in obs.split(8192)])
+
         stats = {"actor_loss": [], "critic_loss": [], "bound_loss": [], "clip_frac": [], "approx_kl": []}
         for _ in range(cfg.epochs):
             for idx in torch.randperm(n, device=self.device).split(cfg.minibatch_size):
                 mean, value = self.model(obs[idx])
+                if cfg.kl_target is not None:
+                    self._adapt_actor_lr(self.model.kl(old_mean[idx], mean.detach()).mean().item())
                 logp = self.model.log_prob(mean, actions[idx])
                 ratio = (logp - old_logp[idx]).exp()
                 surrogate = torch.min(ratio * adv_t[idx],
@@ -194,8 +212,23 @@ class PPO:
                     stats["clip_frac"].append(((ratio - 1).abs() > cfg.clip_ratio).float().mean().item())
                     stats["approx_kl"].append((old_logp[idx] - logp).mean().item())
         out = {k: float(np.mean(v)) for k, v in stats.items()}
-        out.update(value_mean=float(buf.values.mean()), return_mean=float(returns.mean()), adv_std=float(adv.std()))
+        out.update(value_mean=float(buf.values.mean()), return_mean=float(returns.mean()), adv_std=float(adv.std()),
+                   actor_lr=self.actor_lr)
         return out
+
+    @property
+    def actor_lr(self):
+        return self.actor_opt.param_groups[0]["lr"]
+
+    def _adapt_actor_lr(self, kl):
+        cfg, lr = self.cfg, self.actor_lr
+        if kl > 2.0 * cfg.kl_target:
+            lr /= 1.5
+        elif kl < 0.5 * cfg.kl_target:
+            lr *= 1.5
+        lr = min(max(lr, cfg.actor_lr_min), cfg.actor_lr_max)
+        for group in self.actor_opt.param_groups:
+            group["lr"] = lr
 
     def state_dict(self):
         return {"model": self.model.state_dict(), "actor_opt": self.actor_opt.state_dict(),

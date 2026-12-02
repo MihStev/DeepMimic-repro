@@ -104,12 +104,12 @@ Known data quirks (handled or documented):
 | `deepmimic/reward.py` | `ImitationReward(model, config)`: pose, velocity, end effector, CoM and root terms. Presets `PAPER` (Eq. 5-9 of the paper) and `ORIGINAL` (`SceneImitate.cpp` of the original code, used for training); comparison in `docs/plan.md` |
 | `deepmimic/obs.py` | `ObservationBuilder`: the original state (227 numbers) in the root's heading frame |
 | `deepmimic/env.py` | `DeepMimicEnv(EnvConfig)`: gymnasium env; RSI, 20 PD substeps (600 Hz, policy 30 Hz), ET on floor contact of any body except the feet, normalized actions in [-1, 1] |
-| `deepmimic/ppo.py` | `PPO`: fixed σ = 0.05, actor/critic MLP 1024-512, GAE(λ), clipped objective, running observation normalization, Adam |
+| `deepmimic/ppo.py` | `PPO`: fixed σ = 0.05, actor/critic MLP 1024-512, GAE(λ), clipped objective, running observation normalization, Adam; optional adaptive actor lr (`kl_target`) |
 | `deepmimic/motion.py` | `KinematicsProbe(model)(data)` → `Kinematics` (end effectors, CoM, CoM velocity) for simulated states |
 | `scripts/train.py` | training with `AsyncVectorEnv`; writes `runs/<name>-<time>/` (config, git state, tensorboard, checkpoints) |
 | `scripts/eval.py` | NR, falls, time to fall; records a rollout next to the reference for `simtool render` |
 | `deepmimic/curriculum.py` | `EpisodeCurriculum`: the original episode length curriculum, limit 0.5 s → 20 s as (samples / 32M)^4; enabled by a `curriculum:` section in the config |
-| `configs/walk.yaml`, `configs/backflip.yaml`, `configs/backflip_curriculum.yaml` | experiment configs (every parameter is here) |
+| `configs/walk.yaml`, `configs/backflip.yaml`, `configs/backflip_curriculum.yaml`, `configs/backflip_adaptive.yaml` | experiment configs (every parameter is here) |
 | `tests/test_reward.py`, `test_env.py`, `test_ppo.py`, `test_kinematics.py`, `test_curriculum.py` | acceptance tests |
 
 ```bash
@@ -131,6 +131,9 @@ tmux new -d -s wandb "cd ~/deepmimic && ./run.sh python -W ignore tools/wandb_sy
 # (the curriculum then starts at the resumed sample count; its origin is stored in checkpoints)
 tmux new -s backflip_cur "cd ~/deepmimic && ./run.sh python -W ignore scripts/train.py --config configs/backflip_curriculum.yaml 2>&1 | tee runs/backflip_cur.log"
 ./run.sh python scripts/train.py --config configs/backflip_curriculum.yaml --resume runs/<run>/checkpoints/latest.pt
+
+# curriculum + adaptive actor lr (KL target 0.01): current backflip run
+tmux new -d -s backflip_kl "cd ~/deepmimic && ./run.sh python -W ignore scripts/train.py --config configs/backflip_adaptive.yaml 2>&1 | tee runs/backflip_kl.log"
 
 # evaluation and video (sim left, reference right)
 ./run.sh python scripts/eval.py --run runs/<run> --episodes 16 --seconds 10
@@ -164,5 +167,5 @@ Models with a keyframe start from keyframe 0.
 | P3 reward and observation | ✅ 13/13 reward tests; observation invariant to floor translation and heading |
 | P4 environment | ✅ 11/11 tests; ~845 policy steps/s per process; reference actions alone track walk ~0.9 s |
 | P5 PPO | ✅ 4/4 tests (GAE against a naive implementation, normalizer, log-probability, update direction) |
-| P6 training (walk → backflip) | ⏳ run 1 (no curriculum, kp-only torque limit): 100M samples, NR 0.54, skips the flip. Run 2: curriculum + total torque limit (`configs/backflip_curriculum.yaml`) |
+| P6 training (walk → backflip) | ⏳ run 1 (no curriculum, kp-only torque limit): 100M samples, NR 0.54, skips the flip. Run 2: curriculum + total torque limit (`configs/backflip_curriculum.yaml`), stopped at 62M: NR 0.60, jumps and lands but the takeoff is too weak to flip. Run 3: + adaptive actor lr (`configs/backflip_adaptive.yaml`) |
 | P7 evaluation, poster | — |

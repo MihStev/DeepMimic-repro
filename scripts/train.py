@@ -185,7 +185,7 @@ def main():
             print(f"it {iteration:6d} | {samples / 1e6:7.2f}M | {hours:5.2f} h | "
                   f"{log['perf/samples_per_s']:6.0f} sps | r/step {log['reward/step_mean']:.3f} | "
                   f"ep {log.get('episode/length_s', float('nan')):5.2f} s | "
-                  f"kl {stats['approx_kl']:.4f} clip {stats['clip_frac']:.3f} | "
+                  f"kl {stats['approx_kl']:.4f} clip {stats['clip_frac']:.3f} lr {stats['actor_lr']:.1e} | "
                   f"V {stats['value_mean']:.2f} closs {stats['critic_loss']:.3f}", flush=True)
         if iteration % run_cfg["checkpoint_every"] == 0:
             save(run_dir / "checkpoints" / f"iter_{iteration:06d}.pt")

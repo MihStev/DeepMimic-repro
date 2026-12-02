@@ -111,6 +111,19 @@ referentnim akcijama bez povratne sprege, ukupan moment ≤ limit, rotacija bez 
 −195° umesto −112°; lik i dalje stoji uz PD (nagib 2.7°), svi testovi prolaze. Run sa kurikulumom koji je
 pokrenut pre popravke (0.5M uzoraka) je ugašen; novi run sa kurikulumom koristi popravljen PD.
 
+**Run 2 (kurikulum + popravljen PD, `runs/backflip_curriculum-20261202-083415`), ugašen na 62M (2. 12. 14:25):**
+NR 0.636 na 29.6M, pa zaravnjen (0.596 ± 0.092 na 59.6M; 48 RSI epizoda, 3 seed-a, 1 pad). Analiza
+(`flip_diag.py`, `takeoff_diag.py`): do ~0.6 s ciklusa lik prati referencu (visina ±1 cm, ugaona brzina unazad
+−260 naspram −310 °/s). Pri odrazu (0.6–0.75 s) koren dostiže 0.87 m umesto 1.05 m, rotacija unazad zamire
+(−24 naspram −200 °/s), a karlica se zatim preklopi **napred** za ~100°, pa sledi doskok u čučanj. Akcije
+nisu u zasićenju (0/17 zglobova nogu na |a| > 0.95), momenti su u limitu samo deo vremena (koleno 21–28%).
+Iz referentnog stanja usred leta (0.82–1.10 s) politika završava rotaciju bez pada (NR 0.75–0.84), dakle
+nedostaje samo odraz. Nagrada u fazi leta je 0.42, van nje 0.73, pa signal postoji.
+**Nagrada je proverena red po red** prema `SceneImitate.cpp::CalcRewardImitate` (težine, skale, težine
+zglobova, sastav `root_err`, `com_err`) i poklapa se, pa se ne menja. Preostala razlika je dinamika učenja:
+KL po ažuriranju 0.03–0.05 i clip_frac ~0.35 su veliki (uobičajeno je KL ≈ 0.01). Hipoteza: veliki koraci
+brzo zaključavaju sigurnu strategiju. → Run 3: adaptivni actor lr (D5).
+
 **Stanje (original):** visina korena iznad tla (1), pa za svako od 15 tela: pozicija (3) relativno u
 odnosu na koren u heading okviru i rotacija u heading okviru kao **normal + tangent (6)**, a ne kao
 kvaternion. Zatim linearna (3) i ugaona (3) brzina svakog tela u heading okviru, pa faza (1).
@@ -125,7 +138,7 @@ Heading je yaw x-ose korena; pri saltu je singularan (x-osa prolazi kroz vertika
 | D2 | Akcija | 28 brojeva: exp-map cilj po sfernom zglobu (3) + ugao po kolenu/laktu (1), kao MimicKit | axis-angle (36D) kao u radu | Ista informacija, bez redundantne 4. komponente; odstupanje se upisuje u izveštaj |
 | D3 | Konverzija Y-up → Z-up | uz D0 nije potrebna (MimicKit podaci su već Z-up); ako se koriste originalni `.txt`: `p → (x, −z, y)`, `q(w,x,y,z) → (w, x, −z, y)` + retargeting ramena | | |
 | D4 | Backflip ciklus | ciklično kao u originalu (`wrap`): epizoda 20 s, koren se pomera za razliku između početka i kraja klipa | jedan ciklus po epizodi | Original trenira ponavljane salte |
-| D5 | Optimizator | ✅ **DONETO (1. 12.):** Adam, actor 2e-5, critic 2e-4, 2 epohe, minibatch 512 (kao Isaac AMP sa fiksnom σ) | SGD kao u originalu | Adam je robusniji uz malo podešavanja; KL ≈ 0.015, clip ≈ 0.18 na početku |
+| D5 | Optimizator | ✅ **DONETO (1. 12.):** Adam, actor 2e-5, critic 2e-4, 2 epohe, minibatch 512 (kao Isaac AMP sa fiksnom σ) | SGD kao u originalu | Adam je robusniji uz malo podešavanja; KL ≈ 0.015, clip ≈ 0.18 na početku. **Dopuna (2. 12.):** u runu 2 KL je narastao na 0.03–0.05; od runa 3 actor lr se prilagođava po minibatch-u (pravilo iz rsl_rl, KL cilj 0.01, lr u [1e-6, 1e-4]) |
 | D6 | Paralelizam | `gymnasium.vector.AsyncVectorEnv`, 14–16 procesa | MJX na GPU-u | Prvo izmeriti propusnost; MJX samo ako je < 2k koraka/s |
 | D8 | Varijanta nagrade | ✅ **DONETO (1. 12.): `reward: original`** u config-u; `paper` ostaje kao ablacija | samo rad | Bukvalni rad je oko 13× stroži po pozi i bez root člana; rezultati iz rada potiču iz koda |
 | D9 | Tela za ET | ✅ **DONETO (1. 12.): sva tela osim stopala** (`et_exclude_bodies`) | karlica, torzo, glava | Originalni `args/train_humanoid3d_{backflip,walk}_args.txt`: `--fall_contact_bodies` = svi zglobovi osim skočnih (stopala). Raniji predlog je bio pogrešan: `EnableFallContact` iz `humanoid3d.txt` se tim argumentom pregazi |

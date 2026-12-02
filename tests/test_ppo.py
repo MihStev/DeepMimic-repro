@@ -77,5 +77,50 @@ def test_update_improves_advantaged_actions():
     assert mean[:, 0].mean().item() > 0.0
 
 
+def test_kl_matches_torch():
+    agent = PPO(PPOConfig(hidden=(32, 32)), 5, 3, "cpu")
+    m0, m1 = torch.randn(16, 3) * 0.1, torch.randn(16, 3) * 0.1
+    ref = torch.distributions.kl_divergence(torch.distributions.Normal(m0, 0.05),
+                                            torch.distributions.Normal(m1, 0.05)).sum(-1)
+    assert torch.allclose(agent.model.kl(m0, m1), ref, atol=1e-5)
+
+
+def test_adaptive_lr_rules_and_bounds():
+    agent = PPO(PPOConfig(hidden=(32, 32), actor_lr=1e-5, kl_target=0.01, actor_lr_min=1e-6, actor_lr_max=2e-5),
+                5, 3, "cpu")
+    agent._adapt_actor_lr(0.05)
+    assert np.isclose(agent.actor_lr, 1e-5 / 1.5)
+    agent._adapt_actor_lr(0.01)
+    assert np.isclose(agent.actor_lr, 1e-5 / 1.5)
+    for _ in range(5):
+        agent._adapt_actor_lr(0.001)
+    assert np.isclose(agent.actor_lr, 2e-5)
+    for _ in range(50):
+        agent._adapt_actor_lr(1.0)
+    assert np.isclose(agent.actor_lr, 1e-6)
+    assert np.isclose(agent.critic_opt.param_groups[0]["lr"], PPOConfig().critic_lr)
+
+
+def test_adaptive_lr_holds_kl_near_target():
+    """Repeated updates on a strongly advantaged batch: with kl_target the measured KL stays bounded."""
+    torch.manual_seed(0)
+    cfg = PPOConfig(hidden=(64, 64), num_envs=4, steps_per_env=64, epochs=4, minibatch_size=64, actor_lr=1e-2,
+                    gamma=0.0, lam=0.0, kl_target=0.01, actor_lr_max=1e-2)
+    agent = PPO(cfg, 6, 2, "cpu")
+    kls = []
+    for _ in range(5):
+        buf = RolloutBuffer(64, 4, 6, 2)
+        buf.obs[:] = rng.normal(size=buf.obs.shape)
+        action, logp, value = agent.act(buf.obs.reshape(-1, 6))
+        buf.actions[:] = action.reshape(buf.actions.shape)
+        buf.logp[:] = logp.reshape(buf.logp.shape)
+        buf.values[:] = value.reshape(buf.values.shape)
+        buf.rewards[:] = (buf.actions[..., 0] > 0).astype(np.float32)
+        stats = agent.update(buf, np.zeros(4, np.float32))
+        kls.append(stats["approx_kl"])
+    assert agent.actor_lr < 1e-2
+    assert kls[-1] < 0.1, kls
+
+
 if __name__ == "__main__":
     run(globals())
