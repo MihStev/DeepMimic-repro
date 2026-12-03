@@ -149,6 +149,23 @@ U letu su svi članovi malo bolji (`r_ee` 0.36, `r_root` 0.51). Na punih 20 s: 2
 yaw korena, koji se kao u originalu ne sinhronizuje; nije provereno). Critic loss opet raste sa dužinom epizode
 (0.20 → 0.57), ali sada uz padove usred duge epizode, a `r_root` ostaje 0.56 (run 2: 0.10).
 
+**Run 3 završen na 100M (3. 12. 01:15, 9.5 h).** Poređenje checkpointa, 20 s, RSI, 3 seed-a × 16 epizoda:
+
+| Checkpoint | NR (20 s) | padovi | NR iz faze 0 (20 s) |
+|---|---|---|---|
+| 20.8M (`snap`) | 0.562 | 1/48 | 0.581 |
+| 43.5M (`snap1940`) | 0.561 | 3/48 | 0.567 |
+| 59.8M (`iter_014600`) | 0.732 | 3/48 | 0.729 |
+| 80.3M (`iter_019600`) | 0.781 | 1/48 | 0.737 |
+| **100M (`latest`, `snap_final`)** | **0.792** | 2/48 | **0.833** |
+
+Najbolji je konačni checkpoint: 16 × 10 s daje NR 0.824 ± 0.019, 0/16 padova; flip_diag 0.790 ± 0.153, 2/48 padova,
+naglavačke 265 puta (referenca 263). U letu: poza 0.89, `r_ee` 0.48, `r_root` 0.77 (na 43.5M: 0.36 / 0.51).
+Pad NR-a sa dužinom epizode koji je viđen na 43.5M posle 60M nestaje. Pad sa seed-om 3 je isti start u svim
+checkpointima (pad za 0.57 s): RSI start u fazi oko 0.68 s, odakle ne uspeva ni otvorena petlja referentnih akcija
+(flip_diag), pa nije nestabilnost politike. Rad: backflip NR 0.729 / 72M; mi 0.79–0.82 / 100M (NR nije potpuno
+uporediv: druga dužina epizode i naš sync, `docs/paper_summary.md`).
+
 **Stanje (original):** visina korena iznad tla (1), pa za svako od 15 tela: pozicija (3) relativno u
 odnosu na koren u heading okviru i rotacija u heading okviru kao **normal + tangent (6)**, a ne kao
 kvaternion. Zatim linearna (3) i ugaona (3) brzina svakog tela u heading okviru, pa faza (1).
