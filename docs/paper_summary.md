@@ -113,4 +113,5 @@ repoa*).
 | Fiksan actor lr (2e-6, SGD) | Od runa 3: adaptivni actor lr po KL-u (cilj 0.01, ×/÷1.5 po minibatch-u, rsl_rl) | Sa fiksnim lr-om KL je bio 0.03–0.05 i politika se zaglavila u skoku bez rotacije (D5, `docs/plan.md` P6) |
 | `ExpParams Rate` 1 → 0.2 (deo koraka bez šuma) | Uvek stohastička akcija | Jednostavnije; σ = 0.05 je ionako mala |
 | Kurikulum dužine epizode 0.5 s → 20 s (32M uzoraka) | Prvi run: fiksno 20 s; `configs/backflip_curriculum.yaml`: kao original | Prvi run bez kurikuluma je na 33M naučio da preskoči salto (vidi `docs/plan.md`, P6); kurikulum je dodat 2. 12. |
+| NR u radu (backflip 0.729; protokol evaluacije nije detaljno opisan) | NR determinisane politike, epizode od 20 s, RSI, 200 epizoda (5 seed-ova), bootstrap 95% CI; uz to i udeo uspešnih salta po ciklusu | Brojke nisu potpuno uporedive sa radom; zato prijavljujemo i uspeh salta, jer rad kaže da sam povrat nije dovoljan (ablacija bez RSI) |
 | Akcija u granicama zglobova | Normalizovana akcija ∈ [−1, 1], cilj = sredina + polu-opseg·a (opsezi hinge-ova iz MimicKit modela), kvadratna kazna za srednju vrednost van [−1, 1] | Kao MimicKit (`action_bound_weight`) |

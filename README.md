@@ -108,11 +108,13 @@ Known data quirks (handled or documented):
 | `deepmimic/motion.py` | `KinematicsProbe(model)(data)` → `Kinematics` (end effectors, CoM, CoM velocity) for simulated states |
 | `scripts/train.py` | training with `AsyncVectorEnv`; writes `runs/<name>-<time>/` (config, git state, tensorboard, checkpoints) |
 | `scripts/eval.py` | NR, falls, time to fall; records a rollout next to the reference for `simtool render` |
+| `scripts/eval_suite.py` | large evaluation in parallel: CSV per episode (NR, falls, flip success per cycle, reward terms), summary with bootstrap / Wilson 95% CIs |
+| `scripts/plot_learning_curve.py` | NR and flip success rate vs. samples from `eval_suite.py` CSVs (poster figure) |
 | `scripts/record.py` | same rollout as `eval.py`, recorded between policy steps (e.g. 60 or 200 Hz) for smooth videos |
 | `scripts/play.py` | live demo: the policy runs in the MuJoCo viewer in real time, reference as a transparent ghost; push the character with the mouse |
 | `deepmimic/curriculum.py` | `EpisodeCurriculum`: the original episode length curriculum, limit 0.5 s → 20 s as (samples / 32M)^4; enabled by a `curriculum:` section in the config |
 | `configs/walk.yaml`, `configs/backflip.yaml`, `configs/backflip_curriculum.yaml`, `configs/backflip_adaptive.yaml` | experiment configs (every parameter is here) |
-| `tests/test_reward.py`, `test_env.py`, `test_ppo.py`, `test_kinematics.py`, `test_curriculum.py` | acceptance tests |
+| `tests/test_reward.py`, `test_env.py`, `test_ppo.py`, `test_kinematics.py`, `test_curriculum.py`, `test_record.py`, `test_eval_suite.py` | acceptance tests |
 
 ```bash
 ./run.sh python tests/test_reward.py && ./run.sh python tests/test_env.py && ./run.sh python tests/test_ppo.py
@@ -143,6 +145,11 @@ tmux new -d -s backflip_kl "cd ~/deepmimic && ./run.sh python -W ignore scripts/
 # evaluation and video (sim left, reference right)
 ./run.sh python scripts/eval.py --run runs/<run> --episodes 16 --seconds 10
 ./run.sh python tools/simtool.py render --model assets/humanoid3d.xml --traj debug/<run>_sim.npz --ref debug/<run>_ref.npz --video --out debug/<run>.mp4
+
+# large evaluation: final policy (5 seeds x 40 episodes of 20 s) and learning curve (every 2nd checkpoint)
+./run.sh python scripts/eval_suite.py --run runs/<run> --ckpts latest --seeds 1 2 3 4 5 --episodes 40 --phase0 --tag final
+./run.sh python scripts/eval_suite.py --run runs/<run> --every 2 --seeds 1 2 3 --episodes 10 --phase0 --tag curve
+./run.sh python scripts/plot_learning_curve.py --curve "run 3=runs/<run>/eval/curve.csv" --out debug/poster/learning_curve.png
 
 # smooth video: record at 60 Hz, render 960x720 per panel at 60 fps
 ./run.sh python scripts/record.py --run runs/<run> --seconds 10 --hz 60 --out debug/videos/final
@@ -181,4 +188,4 @@ Models with a keyframe start from keyframe 0.
 | P4 environment | ✅ 11/11 tests; ~845 policy steps/s per process; reference actions alone track walk ~0.9 s |
 | P5 PPO | ✅ 4/4 tests (GAE against a naive implementation, normalizer, log-probability, update direction) |
 | P6 training (walk → backflip) | ✅ run 3 (`runs/backflip_adaptive-20261202-153144`, 100M): full backflip, NR 0.82 (10 s) / 0.79 (20 s). Earlier: run 1 (no curriculum, kp-only torque limit): 100M samples, NR 0.54, skips the flip. Run 2: curriculum + total torque limit (`configs/backflip_curriculum.yaml`), stopped at 62M: NR 0.60, jumps and lands but the takeoff is too weak to flip. Run 3: + adaptive actor lr (`configs/backflip_adaptive.yaml`) |
-| P7 evaluation, poster | ⏳ demo video `debug/videos/backflip_demo_hd.mp4` (1920x720, 60 fps), live demo `scripts/play.py`; large evaluation next |
+| P7 evaluation, poster | ⏳ demo video `debug/videos/backflip_demo_hd.mp4` (1920x720, 60 fps), live demo `scripts/play.py`; large evaluation: run 3 NR 0.762 [0.728, 0.790] at 20 s, 99.6% successful flips (runs 1–2: 0%), `debug/poster/learning_curve.png` |

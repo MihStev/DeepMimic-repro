@@ -222,6 +222,31 @@ Heading je yaw x-ose korena; pri saltu je singularan (x-osa prolazi kroz vertika
 - NR bez šuma, trajanje do pada, video sim pored reference, grafici učenja.
 - Opciono: ablacija bez RSI na backflip-u, i test guranja (`simtool scene --push`).
 
+**Velika evaluacija (3. 12., `scripts/eval_suite.py`, `scripts/plot_learning_curve.py`).**
+Protokol je isti za sva tri runa: epizode od 20 s, RSI, determinisana akcija, sync korena uključen (i za runove
+1–2, koji su trenirani bez njega). Run 1 je evaluiran u worktree-u koda sa starim PD-om (`e2b2981`), sa kojim je
+i treniran. Uspešan salto se broji po punom ciklusu reference: koren se okrene oko svoje bočne ose za bar 80% od
+okreta reference (−356°) u istom smeru, bez pada do kraja ciklusa. Intervali: bootstrap 95% za srednji NR,
+Wilson 95% za udele. CSV po epizodi: `runs/<run>/eval/{final,curve}.csv` (run 1: `*_oldpd.csv`).
+
+| Konačna politika, 5 seed-ova × 40 epizoda | NR (20 s) [95% CI] | padovi [95% CI] | uspešni salti [95% CI] | NR iz faze 0 |
+|---|---|---|---|---|
+| Run 3, 100M (adaptivni lr + sync) | **0.762** [0.728, 0.790] | 8.0% [5, 13] | **99.6%** [99, 100] (1933 ciklusa) | 0.833 |
+| Run 2, 62M (PD popravka + kurikulum) | 0.593 [0.568, 0.614] | 7.0% [4, 11] | 0.0% (1950) | 0.640 |
+| Run 1, 100M (stari PD, bez kurikuluma) | 0.348 [0.320, 0.372] | 23.0% [18, 29] | 0.0% (1637) | 0.487 |
+
+Padovi runa 3: 12 od 16 su starti u dva uska prozora faze, i to isti prozori kao kod runa 2. To su odraz
+(0.61–0.69 s, pad posle 0.57 s) i doskok (1.23–1.24 s). Iz tih stanja ne uspeva ni otvorena petlja referentnih
+akcija (flip_diag), pa su to verovatno stanja iz kojih se ne može izvući, a ne nestabilnost politike. Ostala
+4 pada (2%) su pravi. Bez epizoda sa padom NR je 0.826, a `r_root` 0.84.
+
+Kriva učenja (`debug/poster/learning_curve.png`; svaki 2. checkpoint, 30 epizoda):
+- Run 3 pravi prve salte na 11.5M (80%), a od 16M uspeva u ~100% ciklusa.
+- Runovi 1 i 2 nemaju nijedan salto ni u jednom checkpointu.
+- NR runa 3 od 25M osciluje između 0.58 i 0.79, iako je uspeh salta stalno ~100%. Oscilacije prati `r_root`
+  (0.45–0.82), što je u skladu sa hipotezom o yaw-u korena koji se ne sinhronizuje (nije provereno). Zato je
+  checkpoint biran po proseku, a ne po jednom eval-u.
+
 ## Podela u paru
 
 | Osoba A — simulacija | Osoba B — učenje |
