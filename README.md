@@ -73,7 +73,7 @@ puts the repo root on `PYTHONPATH`.
 | `scripts/` | Entry points: data setup, checks, training, evaluation |
 | `tests/` | Unit tests |
 | `tools/simtool.py` | Inspect, render and manipulate MuJoCo scenes (debugging) |
-| `docs/` | Paper summary, plan (Serbian) |
+| `docs/` | Paper summary, plan (Serbian); `docs/figures/`: README figures (copied from `debug/poster/`) |
 | `third_party/` | Original data (not in git) |
 | `runs/` | Training results (not in git) |
 | `debug/` | Images, videos and trajectories from checks and `simtool` (not in git) |
