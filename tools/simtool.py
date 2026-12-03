@@ -175,6 +175,8 @@ def render_states(model, qpos_seq, args):
     data = new_data(model)
     cam = make_camera(model, args)
     frames = []
+    model.vis.global_.offwidth = max(model.vis.global_.offwidth, args.width)
+    model.vis.global_.offheight = max(model.vis.global_.offheight, args.height)
     with mujoco.Renderer(model, args.height, args.width) as renderer:
         for q in qpos_seq:
             data.qpos[:] = q
@@ -233,7 +235,7 @@ def cmd_render(args):
     if args.video:
         import imageio.v2 as imageio
 
-        imageio.mimwrite(out, frames, fps=fps / step, macro_block_size=1)
+        imageio.mimwrite(out, frames, fps=fps / step, macro_block_size=1, quality=9)
     else:
         save_grid(frames, [f"#{i}  t={i / fps:.2f}s" for i in idx], out, args.cols)
     print(f"saved: {out}  ({len(frames)} frames{', left=sim right=ref' if args.ref else ''})")
