@@ -10,6 +10,35 @@ initialization (RSI) and early termination (ET).
 
 (`docs/` and `CLAUDE.md` are working notes in Serbian; code and this README are in English.)
 
+Authors: Mihajlo Stevanović, Đorđe Sabatuš.
+
+## Results
+
+![Learned backflip (left) next to the reference motion (right)](docs/figures/backflip.gif)
+
+Final policies, deterministic actions, 20 s episodes started at a random reference phase (RSI),
+200 episodes per run (5 seeds x 40); `scripts/eval_suite.py`. A flip counts as successful when
+the root turns by at least 80% of the reference's turn within a reference cycle (1.75 s) without a fall.
+
+| Run | Changes | NR [95% CI] | Falls | Successful flips | NR from phase 0 |
+|---|---|---|---|---|---|
+| 1 (100M) | baseline, damping not torque-limited | 0.348 [0.320, 0.372] | 23.0% | 0% | 0.487 |
+| 2 (62M) | + total torque limit, episode length curriculum | 0.593 [0.568, 0.614] | 7.0% | 0% | 0.640 |
+| **3 (100M)** | + adaptive actor learning rate (KL target), reference root sync | **0.762** [0.728, 0.790] | 8.0% | **99.6%** (1933 cycles) | 0.833 |
+
+Paper: backflip NR 0.729 (its evaluation protocol is not fully specified, so the numbers are only
+roughly comparable). Run 2 reaches NR 0.59 without a single flip, the same point the paper makes in
+its RSI ablation: return alone is not a sufficient metric. 12 of run 3's 16 falls start inside two
+narrow phase windows (takeoff and landing) from which the reference actions do not recover either;
+excluding episodes with a fall, NR is 0.826.
+
+![Learning curves: normalized return and flip success rate vs. training samples](docs/figures/learning_curve.png)
+
+Run 3 makes its first flips at 11.5M samples and flips in ~100% of cycles from 16M on; runs 1 and 2
+never flip. Root pitch and height of the final policy against the reference:
+
+![Root pitch and height of rollouts vs. the reference](docs/figures/flip_pitch_height.png)
+
 ## Setup (Ubuntu / WSL2)
 
 ```bash
@@ -188,4 +217,4 @@ Models with a keyframe start from keyframe 0.
 | P4 environment | ✅ 11/11 tests; ~845 policy steps/s per process; reference actions alone track walk ~0.9 s |
 | P5 PPO | ✅ 4/4 tests (GAE against a naive implementation, normalizer, log-probability, update direction) |
 | P6 training (walk → backflip) | ✅ run 3 (`runs/backflip_adaptive-20261202-153144`, 100M): full backflip, NR 0.82 (10 s) / 0.79 (20 s). Earlier: run 1 (no curriculum, kp-only torque limit): 100M samples, NR 0.54, skips the flip. Run 2: curriculum + total torque limit (`configs/backflip_curriculum.yaml`), stopped at 62M: NR 0.60, jumps and lands but the takeoff is too weak to flip. Run 3: + adaptive actor lr (`configs/backflip_adaptive.yaml`) |
-| P7 evaluation, poster | ⏳ demo video `debug/videos/backflip_demo_hd.mp4` (1920x720, 60 fps), live demo `scripts/play.py`; large evaluation: run 3 NR 0.762 [0.728, 0.790] at 20 s, 99.6% successful flips (runs 1–2: 0%), `debug/poster/learning_curve.png` |
+| P7 evaluation, poster | ⏳ demo video `debug/videos/backflip_demo_hd.mp4` (1920x720, 60 fps), live demo `scripts/play.py`; large evaluation: run 3 NR 0.762 [0.728, 0.790] at 20 s, 99.6% successful flips (runs 1–2: 0%), see [Results](#results). Next for the report: more training seeds, RSI/ET ablations |
