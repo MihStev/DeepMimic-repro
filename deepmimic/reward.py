@@ -6,7 +6,7 @@ Two presets:
             results: per-joint weights, an extra root term, CoM *velocity*, end effectors in the
             heading frame (see docs/plan.md, "Nagrada: rad vs. originalni kod").
 
-Conventions (see CLAUDE.md, "Ugovori"):
+Conventions:
   - Joint list for pose/vel errors: "root" (the free joint's rotation) followed by
     actuated_joints(model) in action order; 13 entries.
   - Ball joints: error angle θ of quat_conj(q_ref) ⊗ q (rotations.quat_angle), contributes θ².

@@ -8,7 +8,7 @@ initialization (RSI) and early termination (ET).
 - Paper summary and deviations of our implementation: [docs/paper_summary.md](docs/paper_summary.md)
 - Plan, design decisions, existing implementations, data analysis: [docs/plan.md](docs/plan.md)
 
-(`docs/` and `CLAUDE.md` are working notes in Serbian; code and this README are in English.)
+(`docs/` are working notes in Serbian; code and this README are in English.)
 
 Authors: Mihajlo Stevanović, Đorđe Sabatuš.
 

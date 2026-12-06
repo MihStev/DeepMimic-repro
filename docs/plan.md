@@ -253,7 +253,7 @@ Kriva učenja (`debug/poster/learning_curve.png`; svaki 2. checkpoint, 30 epizod
 |---|---|
 | P1 model, P2 mocap, P3 nagrada i stanje, P4 okruženje | P5 PPO (testira se na Hopper-u nezavisno od A), `train.py`, logovanje, P7 eval |
 
-Spajaju se na P4 → P6, preko Gymnasium interfejsa iz CLAUDE.md.
+Spajaju se na P4 → P6, preko Gymnasium interfejsa (`deepmimic/env.py`).
 
 **Izmena (1. 12.), zbog roka:** korisnik je izabrao „brzi režim“ (b): Claude piše `obs.py`, `env.py`,
 PPO i skripte uz testove i objašnjava svaku celinu; korisnik pregleda. `reward.py` je već bio gotov.

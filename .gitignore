@@ -7,3 +7,6 @@ runs/
 debug/
 *.mp4
 wandb/
+
+.claude/
+CLAUDE.md
